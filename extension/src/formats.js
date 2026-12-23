@@ -24,26 +24,8 @@
   var BY_ID = {};
   TOOLS.forEach(function (t) { BY_ID[t.id] = t; });
 
-  /* site/public/index.html's BY_EXT */
-  var BY_EXT = {
-    json: 'json', geojson: 'json', jsonc: 'json',
-    har: 'har',
-    pem: 'cert', crt: 'cert', cer: 'cert', der: 'cert', p7b: 'cert', p7c: 'cert', csr: 'cert',
-    jsonl: 'log', ndjson: 'log',   // until settle() reads what is in them
-    xml: 'xml', svg: 'xml', xsd: 'xml', xsl: 'xml', xslt: 'xml', plist: 'xml',
-    rss: 'xml', atom: 'xml', kml: 'xml', gpx: 'xml',
-    yaml: 'yaml', yml: 'yaml',
-    csv: 'csv', tsv: 'csv', psv: 'csv',
-    pdf: 'pdf',
-    log: 'log', txt: 'log', out: 'log', err: 'log',
-    mp3: 'audio', wav: 'audio', flac: 'audio', ogg: 'audio', oga: 'audio',
-    opus: 'audio', m4a: 'audio', aac: 'audio', weba: 'audio',
-    aif: 'audio', aiff: 'audio',
-    db: 'sqlite', sqlite: 'sqlite', sqlite3: 'sqlite', db3: 'sqlite', s3db: 'sqlite',
-    sl3: 'sqlite', gpkg: 'sqlite', mbtiles: 'sqlite',
-    parquet: 'parquet', parq: 'parquet', pqt: 'parquet',
-    env: 'env'
-  };
+  /* the site's own table, shared/ext.js, which build.mjs copies in */
+  var BY_EXT = global.LINT_EXT;
 
   /* JSON Lines: a log, or data? The rule shared/app.js keeps as jsonlKind:
      'log' when most of the first 30 records carry a level, or a time and a

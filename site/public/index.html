@@ -31,6 +31,7 @@
 <link rel="stylesheet" href="/shared/theme.css">
 <link rel="stylesheet" href="/shared/menu.css">
 <script src="/shared/theme-boot.js"></script>
+<script src="/shared/ext.js"></script>
 <style>
 * { box-sizing: border-box; }
 
@@ -510,32 +511,16 @@ LintTheme.buildMenu(menu, closeMenu);
    survives structured cloning, so the tool gets the real thing, and nothing
    about it is ever put in a URL. */
 (function () {
-  var BY_EXT = {
-    json: 'json', geojson: 'json',
-    /* one record per line: a log, or data, decided by what is in it */
-    jsonl: 'jsonl', ndjson: 'jsonl',
-    xml: 'xml', svg: 'xml', xsd: 'xml', xsl: 'xml', xslt: 'xml', plist: 'xml',
-    rss: 'xml', atom: 'xml', kml: 'xml', gpx: 'xml',
-    yaml: 'yaml', yml: 'yaml',
-    csv: 'csv', tsv: 'csv', psv: 'csv',
-    pdf: 'pdf',
-    log: 'log', txt: 'log', out: 'log', err: 'log',
-    mp3: 'audio', wav: 'audio', flac: 'audio', ogg: 'audio', oga: 'audio',
-    opus: 'audio', m4a: 'audio', aac: 'audio', weba: 'audio', webm: 'audio',
-    aiff: 'audio',
-    db: 'sqlite', sqlite: 'sqlite', sqlite3: 'sqlite', db3: 'sqlite', s3db: 'sqlite',
-    sl3: 'sqlite', gpkg: 'sqlite', mbtiles: 'sqlite',
-    parquet: 'parquet', parq: 'parquet', pqt: 'parquet',
-    env: 'env',
-    har: 'har',
-    pem: 'cert', crt: 'cert', cer: 'cert', der: 'cert', p7b: 'cert', p7c: 'cert', csr: 'cert'
-  };
+  var BY_EXT = window.LINT_EXT;
 
   function byName(name) {
     /* .env, .env.local, .env.production: the name is the format */
     if (/^\.env(\.[\w-]+)?$/i.test(name)) return 'env';
-    var m = /\.([^.]+)$/.exec(name);
-    return m ? BY_EXT[m[1].toLowerCase()] : undefined;
+    var m = /\.([^.]+)$/.exec(name), e = m ? m[1].toLowerCase() : '';
+    /* a .webm dropped here is played for its sound; a link to one is a
+       video, so the shared table leaves it out */
+    if (e === 'webm') return 'audio';
+    return Object.prototype.hasOwnProperty.call(BY_EXT, e) ? BY_EXT[e] : undefined;
   }
 
   function byType(t) {
@@ -591,8 +576,8 @@ LintTheme.buildMenu(menu, closeMenu);
       var kind = jsonlKind(head);
       if (kind === 'log' || (kind === 'data' && file.size > JSON_TOOL_LIMIT)) done('log');
       else if (kind === 'data') done('json');
-      else done(tool === 'jsonl' ? 'log' : tool);
-    }, function () { done(tool === 'jsonl' ? 'log' : tool); });
+      else done(tool);
+    }, function () { done(tool); });
   }
 
   function sniff(file, done) {
@@ -637,7 +622,7 @@ LintTheme.buildMenu(menu, closeMenu);
     if (!file) return;
     var tool = byName(file.name) || byType(file.type);
     var go = function (t) {
-      if (t === 'jsonl' || t === 'json' || t === 'log') settle(t, file, function (u) { handOff(u, file); });
+      if (t === 'json' || t === 'log') settle(t, file, function (u) { handOff(u, file); });
       else handOff(t, file);
     };
     if (tool) go(tool);
@@ -706,7 +691,7 @@ LintTheme.buildMenu(menu, closeMenu);
   if (!srcEl) return;
 
   function esc(s) {
-    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
   var TOK = /("(?:[^"\\]|\\.)*"\s*:)|("(?:[^"\\]|\\.)*")|(-?\d+\.?\d*)|(\btrue\b|\bfalse\b)|(\bnull\b)|([{}\[\],:])/g;

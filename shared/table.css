@@ -1,0 +1,192 @@
+/* ==========================================================================
+   lint.one — a table read from a file
+   What the SQLite and Parquet pages have in common: the bar over the view,
+   the grid, the query box, the details drawer. A page's own <style> comes
+   after this and holds only what is its own. --hue-text is the format's hue
+   where it is used as ink; a page whose hue is too light for that sets it.
+   ========================================================================== */
+:root { --hue-text: var(--hue); }
+
+.app { overflow: hidden; }
+[hidden] { display: none !important; }
+
+#progress {
+  position: absolute; left: 0; top: 0; height: 2px;
+  background: var(--hue); width: 0;
+  transition: width var(--t-mid); z-index: 40;
+}
+
+/* ---------- the view: rows, the schema, or a query ---------- */
+#view { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--surface); position: relative; }
+
+.viewbar {
+  display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap;
+  padding: var(--s2) var(--s3);
+  background: var(--raised);
+  border-bottom: var(--hairline) solid var(--line);
+  min-height: 41px;
+}
+.view-title {
+  display: flex; align-items: baseline; gap: var(--s2); min-width: 0;
+  font-weight: 600; font-size: var(--fs-mid);
+}
+.view-title .kind { font-weight: 400; font-size: var(--fs-small); color: var(--muted); white-space: nowrap; }
+
+.filter-wrap { display: flex; align-items: center; flex: 1; min-width: 140px; max-width: 320px; }
+#filter {
+  width: 100%;
+  font-family: var(--mono); font-size: var(--fs-base);
+  color: var(--ink); background: var(--sunken);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--radius);
+  padding: 5px var(--s3);
+}
+#filter::placeholder { color: var(--faint); font-family: var(--ui); }
+#filter:focus { background: var(--raised); border-color: color-mix(in srgb, var(--hue-text) 45%, var(--line)); outline: none; }
+
+.pager { display: flex; align-items: center; gap: 2px; }
+.pager-pos {
+  font-family: var(--mono); font-size: var(--fs-small); color: var(--muted);
+  font-variant-numeric: tabular-nums; white-space: nowrap; padding: 0 var(--s2);
+}
+
+/* ---------- the grid ---------- */
+#grid { flex: 1; min-height: 0; overflow: auto; position: relative; }
+#grid.stale { opacity: 0.55; transition: opacity var(--t-mid) 150ms; }
+
+.grid-table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; }
+/* cells are the document, so they follow the text zoom (--code-size) */
+.grid-table th, .grid-table td {
+  font-family: var(--mono); font-size: var(--code-size, var(--fs-base));
+  padding: var(--s1) var(--s3);
+  border-bottom: var(--hairline) solid var(--line);
+  border-right: var(--hairline) solid var(--line);
+  text-align: left; white-space: nowrap;
+  max-width: 360px; overflow: hidden; text-overflow: ellipsis;
+}
+.grid-table thead th {
+  position: sticky; top: 0; z-index: 2;
+  background: var(--raised);
+  color: var(--t-key); font-weight: 600;
+  border-bottom: var(--hairline) solid var(--line-strong);
+  font-family: var(--ui);
+  user-select: none;
+}
+.grid-table thead th.sortable { cursor: pointer; }
+.grid-table thead th.sortable:hover { background: var(--row-hover); }
+.grid-table thead th .sort { color: var(--hue-text); margin-left: var(--s1); font-size: calc(var(--code-size, var(--fs-base)) * 0.75); }
+
+.grid-table .rn {
+  position: sticky; left: 0; z-index: 1;
+  background: color-mix(in srgb, var(--hue) var(--gutter-tint), var(--raised));
+  color: color-mix(in srgb, var(--hue-text) var(--gutter-ink), var(--muted));
+  text-align: right; font-variant-numeric: tabular-nums;
+  font-size: calc(var(--code-size, var(--fs-base)) * 0.85); padding: var(--s1) var(--s2);
+  /* a narrow table spreads its spare width over the data, not the numbers */
+  width: 1px;
+}
+.grid-table thead .rn { z-index: 3; }
+.grid-table tbody tr:hover td { background: var(--row-hover); }
+.grid-table tbody tr:hover .rn { background: color-mix(in srgb, var(--hue) 26%, var(--raised)); }
+.grid-table td { cursor: default; }
+.grid-table td.num { color: var(--t-num); text-align: right; font-variant-numeric: tabular-nums; }
+.grid-table td.null { color: var(--faint); font-style: italic; font-family: var(--ui); }
+.grid-table td.blob { color: var(--t-cont); font-family: var(--ui); }
+.grid-table td.empty-cell { color: var(--faint); }
+.grid-table tbody td.sel,
+.grid-table tbody tr:hover td.sel {
+  background: var(--hue-wash);
+  box-shadow: inset 0 0 0 1.5px var(--hue-text);
+}
+
+/* ---------- the SQL editor ---------- */
+#queryBox {
+  flex: none; display: flex; flex-direction: column;
+  border-bottom: var(--hairline) solid var(--line);
+  background: var(--raised);
+}
+#sql {
+  display: block; width: 100%; box-sizing: border-box;
+  min-height: 96px; height: 132px; max-height: 60vh; resize: vertical;
+  font-family: var(--mono); font-size: var(--code-size, var(--fs-base)); line-height: 1.55;
+  color: var(--ink); background: var(--sunken);
+  border: none; border-bottom: var(--hairline) solid var(--line);
+  padding: var(--s3); outline: none; tab-size: 2;
+}
+#sql:focus { background: var(--surface); }
+.query-bar { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); }
+#queryMsg { font-size: var(--fs-small); color: var(--muted); font-variant-numeric: tabular-nums; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- schema ---------- */
+#schemaView { flex: 1; min-height: 0; overflow: auto; padding: var(--s4); }
+.schema-sec h3 {
+  margin: 0 0 var(--s2); font-size: var(--fs-small); font-weight: 600;
+  color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em;
+}
+.schema-sec .none { color: var(--faint); font-size: var(--fs-small); margin: 0; }
+.cols { border-collapse: collapse; width: 100%; font-size: var(--fs-base); }
+.cols th { font-size: var(--fs-small); color: var(--muted); font-weight: 500; }
+.cols td { font-family: var(--mono); font-size: var(--fs-small); }
+.cols td.nm { color: var(--t-key); font-weight: 600; }
+
+/* ---------- the drawer: a value, or the file ---------- */
+#drawer {
+  width: 360px; flex: none;
+  border-left: var(--hairline) solid var(--line);
+  background: var(--raised);
+  display: none; flex-direction: column; min-height: 0;
+}
+#drawer.open { display: flex; }
+@media (max-width: 760px) {
+  #drawer { position: absolute; inset: 0 0 0 auto; width: min(360px, 90vw); z-index: 30; box-shadow: var(--shadow); }
+}
+.drawer-tabs { display: flex; gap: 2px; flex: none; padding: var(--s2); border-bottom: var(--hairline) solid var(--line); }
+.drawer-tabs button { flex: 1; padding: 5px var(--s2); border-radius: var(--radius); color: var(--muted); font-size: var(--fs-small); }
+.drawer-tabs .drawer-close { flex: none; width: 30px; padding: 0; display: grid; place-items: center; }
+.drawer-tabs .drawer-close:hover { color: var(--ink); background: var(--row-hover); }
+.drawer-tabs .drawer-close svg { width: 16px; height: 16px; }
+.drawer-tabs button[aria-selected="true"] { background: var(--hue-wash); color: var(--hue-text); font-weight: 600; }
+.drawer-body { flex: 1; overflow: auto; padding: var(--s3); }
+.drawer-panel { display: none; }
+.drawer-panel.active { display: block; }
+.hint { color: var(--muted); font-size: var(--fs-small); line-height: 1.55; margin: 0 0 var(--s3); }
+
+.value-head { display: flex; align-items: baseline; gap: var(--s2); flex-wrap: wrap; margin-bottom: var(--s2); }
+.value-head .col { font-family: var(--mono); font-weight: 600; color: var(--t-key); overflow-wrap: anywhere; }
+.value-head .where { font-size: var(--fs-small); color: var(--faint); margin-left: auto; }
+.value-text {
+  margin: 0; padding: var(--s2);
+  font-family: var(--mono); font-size: var(--code-size, var(--fs-small)); line-height: 1.6;
+  background: var(--sunken); border: var(--hairline) solid var(--line); border-radius: var(--radius);
+  white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink);
+  max-height: 60vh; overflow: auto;
+}
+.value-text.null { color: var(--faint); font-style: italic; font-family: var(--ui); }
+.value-note { font-size: var(--fs-small); color: var(--muted); margin: var(--s2) 0 0; line-height: 1.5; }
+.value-note b { color: var(--ink); font-weight: 500; font-family: var(--mono); }
+.hexdump { font-size: var(--fs-small); white-space: pre; overflow-x: auto; overflow-wrap: normal; }
+.hexdump .off { color: var(--faint); }
+.hexdump .asc { color: var(--muted); }
+.blob-img {
+  display: block; max-width: 100%; max-height: 240px; margin: 0 0 var(--s3);
+  image-rendering: pixelated; border: var(--hairline) solid var(--line); border-radius: var(--radius);
+  background: repeating-conic-gradient(var(--sunken) 0 25%, var(--raised) 0 50%) 0 0 / 12px 12px;
+}
+.drawer-actions { display: flex; gap: var(--s1); margin-top: var(--s2); flex-wrap: wrap; }
+
+/* metadata rows — a definition list, because that is what this is */
+.meta { margin: 0 0 var(--s3); font-size: var(--fs-base); }
+.meta div {
+  display: grid; grid-template-columns: 112px 1fr; gap: var(--s3);
+  padding: 5px 0; border-bottom: var(--hairline) solid var(--line);
+  align-items: baseline;
+}
+.meta div:last-child { border-bottom: none; }
+.meta dt { color: var(--muted); }
+.meta dd { margin: 0; font-family: var(--mono); font-size: var(--fs-small); overflow-wrap: anywhere; color: var(--ink); }
+.meta dd small { display: block; font-family: var(--ui); color: var(--muted); margin-top: 2px; }
+
+/* the empty state sits where every other tool's does */
+#view > .empty-state { margin-top: calc(40vh - 37px - var(--s5)); }
+
+:root[data-contrast="more"] .grid-table tbody td.sel { box-shadow: inset 0 0 0 2px var(--hue-text); }

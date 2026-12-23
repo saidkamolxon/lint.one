@@ -40,9 +40,14 @@ var ROW_CAP = 20000;        // past this the documents are simply different
 var LCS_CAP = 250000;       // cells; bigger arrays are paired by position
 var ID_KEYS = ['id', '_id', 'uuid', 'guid', 'key', 'code', 'slug'];
 
+/* a number kept as it was written (shared/json.js) is a scalar, not a tree */
+var isExact = function (v) { return !!global.LintJSON && v instanceof LintJSON.Exact; };
+var isTree = function (v) { return v !== null && typeof v === 'object' && !isExact(v); };
+
 /* ---------- equality, ignoring key order ---------- */
 function same(a, b) {
   if (a === b) return true;
+  if (isExact(a) || isExact(b)) return isExact(a) && isExact(b) && a.raw === b.raw;
   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
   if (Array.isArray(a) !== Array.isArray(b)) return false;
   if (Array.isArray(a)) {
@@ -59,14 +64,17 @@ function same(a, b) {
 }
 
 function canon(v) {
-  if (v === null || typeof v !== 'object') return JSON.stringify(v);
+  if (!isTree(v)) return JSON.stringify(v);
   if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
   return '{' + Object.keys(v).sort().map(function (k) {
     return JSON.stringify(k) + ':' + canon(v[k]);
   }).join(',') + '}';
 }
 
-var isObj = function (v) { return v !== null && typeof v === 'object' && !Array.isArray(v); };
+var isObj = function (v) { return isTree(v) && !Array.isArray(v); };
+
+/* a long id is matched by its digits: two Exacts are never the same object */
+var idOf = function (o, key) { return isExact(o[key]) ? o[key].raw : o[key]; };
 
 /* ---------- which field identifies a record, if any ---------- */
 function idKeyOf(a, b) {
@@ -77,7 +85,7 @@ function idKeyOf(a, b) {
     var ok = [a, b].every(function (arr) {
       var seen = new Set();
       return arr.every(function (o) {
-        var v = o[key];
+        var v = idOf(o, key);
         if (typeof v !== 'string' && typeof v !== 'number') return false;
         if (seen.has(v)) return false;
         seen.add(v);
@@ -85,8 +93,8 @@ function idKeyOf(a, b) {
       });
     });
     if (!ok) continue;
-    var ids = new Set(a.map(function (o) { return o[key]; }));
-    if (b.some(function (o) { return ids.has(o[key]); })) return key;
+    var ids = new Set(a.map(function (o) { return idOf(o, key); }));
+    if (b.some(function (o) { return ids.has(idOf(o, key)); })) return key;
   }
   return null;
 }
@@ -95,14 +103,14 @@ function idKeyOf(a, b) {
    Returns [ai, bi] pairs in reading order; either side may be -1. */
 function pairById(a, b, key) {
   var at = new Map();
-  a.forEach(function (o, i) { at.set(o[key], i); });
-  var inB = new Set(b.map(function (o) { return o[key]; }));
+  a.forEach(function (o, i) { at.set(idOf(o, key), i); });
+  var inB = new Set(b.map(function (o) { return idOf(o, key); }));
   var out = [], next = 0;
   var flush = function (upto) {
-    for (; next < upto; next++) if (!inB.has(a[next][key])) out.push([next, -1]);
+    for (; next < upto; next++) if (!inB.has(idOf(a[next], key))) out.push([next, -1]);
   };
   b.forEach(function (o, j) {
-    var i = at.has(o[key]) ? at.get(o[key]) : -1;
+    var i = at.has(idOf(o, key)) ? at.get(idOf(o, key)) : -1;
     if (i >= 0) { flush(i); if (next === i) next++; }
     out.push([i, j]);
   });
@@ -133,7 +141,7 @@ function pairBySequence(a, b) {
     var k = 0;
     for (; k < Math.min(ga.length, gb.length); k++) {
       var pa = a[ga[k]], pb = b[gb[k]];
-      if (pa !== null && pb !== null && typeof pa === 'object' && typeof pb === 'object' &&
+      if (isTree(pa) && isTree(pb) &&
           Array.isArray(pa) === Array.isArray(pb)) res.push([ga[k], gb[k]]);
       else { res.push([ga[k], -1]); res.push([-1, gb[k]]); }
     }
@@ -217,11 +225,11 @@ function collectChanges(root) {
 function keyHtml(k) { return '<span class="hl-key">' + esc(JSON.stringify(k)) + '</span><span class="hl-punct">: </span>'; }
 
 function scalarClass(v) {
-  var t = v === null ? 'null' : typeof v;
+  var t = v === null ? 'null' : isExact(v) ? 'number' : typeof v;
   return t === 'string' ? 'hl-str' : t === 'number' ? 'hl-num' : t === 'boolean' ? 'hl-bool' : 'hl-null';
 }
 function scalarHtml(v) { return '<span class="' + scalarClass(v) + '">' + esc(JSON.stringify(v)) + '</span>'; }
-var isScalar = function (v) { return v === null || typeof v !== 'object'; };
+var isScalar = function (v) { return !isTree(v); };
 
 /* the part of a changed value that actually differs, marked on each side */
 function markedPair(a, b) {
@@ -245,7 +253,7 @@ function toLines(root) {
   var out = [];
 
   function emit(v, t, d, label, path, ci) {
-    if (v !== null && typeof v === 'object') {
+    if (isTree(v)) {
       var arr = Array.isArray(v);
       var keys = arr ? null : Object.keys(v);
       var n = arr ? v.length : keys.length;

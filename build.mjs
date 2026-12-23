@@ -3,8 +3,8 @@
    all from one domain: lint.one/json, lint.one/log and so on.
 
    They live under one origin because search engines pool a domain's authority
-   across its paths but largely split it across subdomains — with six tools
-   that meant six reputations starting from zero.
+   across its paths but largely split it across subdomains — with a dozen
+   tools that meant a dozen reputations starting from zero.
 
    Nothing is bundled or transpiled. Files land as-is and stay readable in
    view-source, and shared/ is written once rather than copied per tool. */
@@ -73,4 +73,30 @@ const sw = (await readFile(join(root, 'site', 'sw.js'), 'utf8'))
   .replace('__FILES__', JSON.stringify(urls, null, 2))
   .replace('__LAZY__', JSON.stringify(lazy.map(toUrl), null, 2));
 await writeFile(join(DIST, 'sw.js'), sw);
+
+/* The policy each page is served with. A document opened here is untrusted,
+   so if one ever got markup into a page it must neither run nor send: only
+   scripts from this site, and the inline ones named by their hash, run, and
+   nothing connects anywhere else. One rule per page, since Cloudflare joins
+   the rules that match and a browser then enforces every one of them.
+   Written after the list above: it is configuration, not a file served. */
+const inline = (html) => [...html.replace(/\r\n/g, '\n').matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g)]
+  .map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join(' ');
+let headers = '';
+for (const [path, file] of [['/', 'index.html'], ['/privacy/*', 'privacy/index.html'],
+  ...TOOLS.map((t) => [`/${t}/*`, `${t}/index.html`])]) {
+  const csp = [
+    "default-src 'self'",
+    /* wasm: SQLite, DuckDB and the PDF decoders */
+    `script-src 'self' 'wasm-unsafe-eval' ${inline(await readFile(join(DIST, file), 'utf8'))}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:", "media-src 'self' blob:", "font-src 'self' data: blob:",
+    /* blob: is DuckDB's unpacked wasm, read back from memory */
+    "connect-src 'self' blob:",
+    "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"
+  ].join('; ');
+  headers += `${path}\n  Content-Security-Policy: ${csp}\n  X-Content-Type-Options: nosniff\n`;
+}
+await writeFile(join(DIST, '_headers'), headers);
+console.log('✓ /_headers');
 console.log(`✓ /sw.js  (${urls.length} files offline, ${lazy.length} kept on first use)`);

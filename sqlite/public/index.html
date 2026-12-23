@@ -29,22 +29,10 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/shared/theme.css">
 <link rel="stylesheet" href="/shared/app.css">
+<link rel="stylesheet" href="/shared/table.css">
 <style>
-/* ==========================================================================
-   SQLite builds its own frame, as PDF and LOG do: a database is a set of
-   tables rather than one text, so there is no source to sit beside it.
-   Everything below is scoped to this tool and uses the shared tokens.
-   ========================================================================== */
-.app { overflow: hidden; }
-[hidden] { display: none !important; }
 
 .db-main { flex: 1; min-height: 0; position: relative; display: flex; overflow: hidden; }
-
-#progress {
-  position: absolute; left: 0; top: 0; height: 2px;
-  background: var(--hue); width: 0;
-  transition: width var(--t-mid); z-index: 40;
-}
 
 /* ---------- the rail: every table and view ---------- */
 #rail {
@@ -94,137 +82,24 @@
   flex: none; font-size: var(--fs-micro); color: var(--faint);
   text-transform: uppercase; letter-spacing: 0.04em; font-weight: 500;
 }
-
-/* ---------- the view: one table, its schema, or a query ---------- */
-#view { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--surface); position: relative; }
-
-.viewbar {
-  display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap;
-  padding: var(--s2) var(--s3);
-  background: var(--raised);
-  border-bottom: var(--hairline) solid var(--line);
-  min-height: 41px;
-}
-.view-title {
-  display: flex; align-items: baseline; gap: var(--s2); min-width: 0;
-  font-weight: 600; font-size: var(--fs-mid);
-}
 .view-title .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
-.view-title .kind { font-weight: 400; font-size: var(--fs-small); color: var(--muted); white-space: nowrap; }
-
-.filter-wrap { display: flex; align-items: center; flex: 1; min-width: 140px; max-width: 320px; }
-#filter {
-  width: 100%;
-  font-family: var(--mono); font-size: var(--fs-base);
-  color: var(--ink); background: var(--sunken);
-  border: var(--hairline) solid var(--line);
-  border-radius: var(--radius);
-  padding: 5px var(--s3);
-}
-#filter::placeholder { color: var(--faint); font-family: var(--ui); }
-#filter:focus { background: var(--raised); border-color: color-mix(in srgb, var(--hue) 45%, var(--line)); outline: none; }
-
-.pager { display: flex; align-items: center; gap: 2px; }
-.pager-pos {
-  font-family: var(--mono); font-size: var(--fs-small); color: var(--muted);
-  font-variant-numeric: tabular-nums; white-space: nowrap; padding: 0 var(--s2);
-}
-
-/* ---------- the grid ---------- */
-#grid { flex: 1; min-height: 0; overflow: auto; position: relative; }
-#grid.stale { opacity: 0.55; transition: opacity var(--t-mid) 150ms; }
-
-.grid-table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; }
-/* cells are the document, so they follow the text zoom (--code-size) */
-.grid-table th, .grid-table td {
-  font-family: var(--mono); font-size: var(--code-size, var(--fs-base));
-  padding: var(--s1) var(--s3);
-  border-bottom: var(--hairline) solid var(--line);
-  border-right: var(--hairline) solid var(--line);
-  text-align: left; white-space: nowrap;
-  max-width: 360px; overflow: hidden; text-overflow: ellipsis;
-}
-.grid-table thead th {
-  position: sticky; top: 0; z-index: 2;
-  background: var(--raised);
-  color: var(--t-key); font-weight: 600;
-  border-bottom: var(--hairline) solid var(--line-strong);
-  font-family: var(--ui);
-  user-select: none;
-}
-.grid-table thead th.sortable { cursor: pointer; }
-.grid-table thead th.sortable:hover { background: var(--row-hover); }
-.grid-table thead th .sort { color: var(--hue); margin-left: var(--s1); font-size: calc(var(--code-size, var(--fs-base)) * 0.75); }
 .grid-table thead th .coltype {
   display: block; font-family: var(--mono); font-size: calc(var(--code-size, var(--fs-base)) * 0.78);
   font-weight: 400; color: var(--faint);
 }
 .grid-table thead th .key { color: var(--hue); font-weight: 600; }
-
-.grid-table .rn {
-  position: sticky; left: 0; z-index: 1;
-  background: color-mix(in srgb, var(--hue) var(--gutter-tint), var(--raised));
-  color: color-mix(in srgb, var(--hue) var(--gutter-ink), var(--muted));
-  text-align: right; font-variant-numeric: tabular-nums;
-  font-size: calc(var(--code-size, var(--fs-base)) * 0.85); padding: var(--s1) var(--s2);
-  /* a narrow table spreads its spare width over the data, not the numbers */
-  width: 1px;
-}
-.grid-table thead .rn { z-index: 3; }
-.grid-table tbody tr:hover td { background: var(--row-hover); }
-.grid-table tbody tr:hover .rn { background: color-mix(in srgb, var(--hue) 26%, var(--raised)); }
-.grid-table td { cursor: default; }
-.grid-table td.num { color: var(--t-num); text-align: right; font-variant-numeric: tabular-nums; }
-.grid-table td.null { color: var(--faint); font-style: italic; font-family: var(--ui); }
-.grid-table td.blob { color: var(--t-cont); font-family: var(--ui); }
-.grid-table td.empty-cell { color: var(--faint); }
-.grid-table tbody td.sel,
-.grid-table tbody tr:hover td.sel {
-  background: var(--hue-wash);
-  box-shadow: inset 0 0 0 1.5px var(--hue);
-}
-
-/* ---------- the SQL editor ---------- */
-#queryBox {
-  flex: none; display: flex; flex-direction: column;
-  border-bottom: var(--hairline) solid var(--line);
-  background: var(--raised);
-}
-#sql {
-  display: block; width: 100%; box-sizing: border-box;
-  min-height: 96px; height: 132px; max-height: 60vh; resize: vertical;
-  font-family: var(--mono); font-size: var(--code-size, var(--fs-base)); line-height: 1.55;
-  color: var(--ink); background: var(--sunken);
-  border: none; border-bottom: var(--hairline) solid var(--line);
-  padding: var(--s3); outline: none; tab-size: 2;
-}
-#sql:focus { background: var(--surface); }
-.query-bar { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); }
-#queryMsg { font-size: var(--fs-small); color: var(--muted); font-variant-numeric: tabular-nums; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #queryMsg.err { color: var(--bad); font-weight: 500; white-space: normal; }
-
-/* ---------- schema ---------- */
-#schemaView { flex: 1; min-height: 0; overflow: auto; padding: var(--s4); }
 .schema-sec { max-width: 980px; margin: 0 0 var(--s5); }
-.schema-sec h3 {
-  margin: 0 0 var(--s2); font-size: var(--fs-small); font-weight: 600;
-  color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em;
-}
 .schema-sec pre {
   margin: 0; padding: var(--s3);
   font-family: var(--mono); font-size: var(--code-size, var(--fs-base)); line-height: 1.6;
   background: var(--raised); border: var(--hairline) solid var(--line); border-radius: var(--radius);
   white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink);
 }
-.schema-sec .none { color: var(--faint); font-size: var(--fs-small); margin: 0; }
-.cols { border-collapse: collapse; width: 100%; font-size: var(--fs-base); }
 .cols th, .cols td {
   text-align: left; padding: 5px var(--s3) 5px 0;
   border-bottom: var(--hairline) solid var(--line); vertical-align: baseline;
 }
-.cols th { font-size: var(--fs-small); color: var(--muted); font-weight: 500; }
-.cols td { font-family: var(--mono); font-size: var(--fs-small); }
-.cols td.nm { color: var(--t-key); font-weight: 600; }
 .cols td .flag {
   display: inline-block; margin-right: 4px; padding: 0 5px;
   border-radius: var(--radius-sm); font-family: var(--ui); font-size: var(--fs-micro);
@@ -235,68 +110,11 @@
 .sql-str { color: var(--t-str); }
 .sql-num { color: var(--t-num); }
 .sql-cmt { color: var(--faint); font-style: italic; }
-
-/* ---------- the drawer: a value, or the file ---------- */
-#drawer {
-  width: 360px; flex: none;
-  border-left: var(--hairline) solid var(--line);
-  background: var(--raised);
-  display: none; flex-direction: column; min-height: 0;
-}
-#drawer.open { display: flex; }
-@media (max-width: 760px) {
-  #drawer { position: absolute; inset: 0 0 0 auto; width: min(360px, 90vw); z-index: 30; box-shadow: var(--shadow); }
-}
-.drawer-tabs { display: flex; gap: 2px; flex: none; padding: var(--s2); border-bottom: var(--hairline) solid var(--line); }
-.drawer-tabs button { flex: 1; padding: 5px var(--s2); border-radius: var(--radius); color: var(--muted); font-size: var(--fs-small); }
-.drawer-tabs .drawer-close { flex: none; width: 30px; padding: 0; display: grid; place-items: center; }
-.drawer-tabs .drawer-close:hover { color: var(--ink); background: var(--row-hover); }
-.drawer-tabs .drawer-close svg { width: 16px; height: 16px; }
-.drawer-tabs button[aria-selected="true"] { background: var(--hue-wash); color: var(--hue); font-weight: 600; }
-.drawer-body { flex: 1; overflow: auto; padding: var(--s3); }
-.drawer-panel { display: none; }
-.drawer-panel.active { display: block; }
-.hint { color: var(--muted); font-size: var(--fs-small); line-height: 1.55; margin: 0 0 var(--s3); }
-
-.value-head { display: flex; align-items: baseline; gap: var(--s2); flex-wrap: wrap; margin-bottom: var(--s2); }
-.value-head .col { font-family: var(--mono); font-weight: 600; color: var(--t-key); overflow-wrap: anywhere; }
 .value-head .kind {
   font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: 0.05em;
   color: var(--muted); background: var(--sunken); border: var(--hairline) solid var(--line);
   border-radius: var(--radius-sm); padding: 0 5px;
 }
-.value-head .where { font-size: var(--fs-small); color: var(--faint); margin-left: auto; }
-.value-text {
-  margin: 0; padding: var(--s2);
-  font-family: var(--mono); font-size: var(--code-size, var(--fs-small)); line-height: 1.6;
-  background: var(--sunken); border: var(--hairline) solid var(--line); border-radius: var(--radius);
-  white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink);
-  max-height: 60vh; overflow: auto;
-}
-.value-text.null { color: var(--faint); font-style: italic; font-family: var(--ui); }
-.value-note { font-size: var(--fs-small); color: var(--muted); margin: var(--s2) 0 0; line-height: 1.5; }
-.value-note b { color: var(--ink); font-weight: 500; font-family: var(--mono); }
-.hexdump { font-size: var(--fs-small); white-space: pre; overflow-x: auto; overflow-wrap: normal; }
-.hexdump .off { color: var(--faint); }
-.hexdump .asc { color: var(--muted); }
-.blob-img {
-  display: block; max-width: 100%; max-height: 240px; margin: 0 0 var(--s3);
-  image-rendering: pixelated; border: var(--hairline) solid var(--line); border-radius: var(--radius);
-  background: repeating-conic-gradient(var(--sunken) 0 25%, var(--raised) 0 50%) 0 0 / 12px 12px;
-}
-.drawer-actions { display: flex; gap: var(--s1); margin-top: var(--s2); flex-wrap: wrap; }
-
-/* metadata rows — a definition list, because that is what this is */
-.meta { margin: 0 0 var(--s3); font-size: var(--fs-base); }
-.meta div {
-  display: grid; grid-template-columns: 112px 1fr; gap: var(--s3);
-  padding: 5px 0; border-bottom: var(--hairline) solid var(--line);
-  align-items: baseline;
-}
-.meta div:last-child { border-bottom: none; }
-.meta dt { color: var(--muted); }
-.meta dd { margin: 0; font-family: var(--mono); font-size: var(--fs-small); overflow-wrap: anywhere; color: var(--ink); }
-.meta dd small { display: block; font-family: var(--ui); color: var(--muted); margin-top: 2px; }
 .check { font-size: var(--fs-small); margin-top: var(--s2); line-height: 1.5; }
 .check.ok { color: var(--ok); }
 .check.bad { color: var(--bad); }
@@ -307,9 +125,6 @@
   border-radius: var(--radius); padding: var(--s2) var(--s3); margin: 0 0 var(--s3);
 }
 
-/* the empty state sits where every other tool's does */
-#view > .empty-state { margin-top: calc(40vh - 37px - var(--s5)); }
-
 /* the shared dragover cue targets #editorPane, which this tool has none of */
 body.dragover .db-main::after {
   content: "";
@@ -319,8 +134,6 @@ body.dragover .db-main::after {
   background: var(--hue-wash);
   pointer-events: none; z-index: 50;
 }
-
-:root[data-contrast="more"] .grid-table tbody td.sel { box-shadow: inset 0 0 0 2px var(--hue); }
 :root[data-contrast="more"] .rail-item .ct,
 :root[data-contrast="more"] .grid-table td.null { color: var(--muted); }
 
@@ -347,7 +160,10 @@ window.LINT_CONFIG = {
 </script>
 <script src="/shared/theme-boot.js"></script>
 <script src="/shared/app.js"></script>
+<script src="/shared/json.js"></script>
 <script type="module">
+import { asTime, cellText, makeWorker, STOPPED, valuePanel } from '/shared/table.js';
+
 const $ = (id) => document.getElementById(id);
 const esc = LintApp.esc;
 const fmtNum = (n) => LintApp.fmtNum(Number(n));
@@ -465,51 +281,21 @@ $('btnNext').innerHTML = I(ICON.next);
    The worker — every call is a promise; Stop ends the worker and whatever
    it was doing, then opens the same database again in a fresh one
    ========================================================================== */
-let worker = null;
-let calls = new Map();
-let nextId = 1;
+const db = makeWorker('./worker.js', (m) => setBusy(8 + 80 * m.done / m.total),
+  'The SQLite engine could not start in this browser.');
+const rpc = db.rpc;
 
-function startWorker() {
-  worker = new Worker('./worker.js', { type: 'module' });
-  worker.onmessage = (e) => {
-    const m = e.data;
-    if (m.type === 'progress') { setBusy(8 + 80 * m.done / m.total); return; }
-    const call = calls.get(m.id);
-    if (!call) return;
-    calls.delete(m.id);
-    if (m.ok) call.resolve(m); else call.reject(new Error(m.error));
-  };
-  worker.onerror = (e) => {
-    /* the module itself failed to load: nothing will ever answer */
-    e.preventDefault();
-    calls.forEach((call) => call.reject(new Error('The SQLite engine could not start in this browser.')));
-    calls.clear();
-  };
-}
-
-function rpc(type, data) {
-  const id = nextId++;
-  return new Promise((resolve, reject) => {
-    calls.set(id, { resolve, reject });
-    worker.postMessage({ id, type, ...data });
-  });
-}
-
-const STOPPED = 'stopped';
-
-/* end whatever the worker is doing, and everything queued behind it */
+/* end whatever the worker is doing; a fresh one starts loading at once */
 function halt() {
-  worker.terminate();
-  calls.forEach((call) => call.reject(new Error(STOPPED)));
-  calls.clear();
-  startWorker();
+  db.halt();
+  db.start();
   setBusy(null);
 }
 
 /* Stop, as the person asked for it: the fresh worker has no database, so
    the same one is opened again and the table put back */
 async function stop() {
-  if (!calls.size) return;
+  if (!db.calls.size) return;
   halt();
   LintApp.toast('Stopped');
   if (!source) return;
@@ -522,7 +308,7 @@ async function stop() {
   }
 }
 
-startWorker();
+db.start();
 
 /* ==========================================================================
    State
@@ -552,7 +338,7 @@ function setStatus(kind, msg) {
 async function openFile(file) {
   if (!file) return;
   /* whatever the last database was doing no longer matters */
-  if (calls.size) halt();
+  if (db.calls.size) halt();
   setStatus('', 'Reading ' + file.name + '…');
   setBusy(6);
   try {
@@ -569,7 +355,7 @@ async function openFile(file) {
 }
 
 async function openSample() {
-  if (calls.size) halt();
+  if (db.calls.size) halt();
   try {
     const d = await rpc('sample', { sql: SAMPLE_SQL });
     source = { sample: true };
@@ -616,7 +402,7 @@ function show(d, name, size) {
 }
 
 function reset() {
-  if (calls.size) halt();
+  if (db.calls.size) halt();
   rpc('close', {}).catch(() => {});
   source = null;
   info = null;
@@ -848,7 +634,7 @@ function renderGrid() {
     row.forEach((v, ci) => {
       const selected = sel && sel.r === r && sel.c === ci ? ' sel' : '';
       const when = timeCol[ci] && v !== null ? ` data-quick-tip="${asTime(v)}"` : '';
-      html += `<td data-r="${r}" data-c="${ci}" class="${cellClass(v, numeric[ci])}${selected}"${when}>${cellText(v)}</td>`;
+      html += `<td data-r="${r}" data-c="${ci}" class="${cellClass(v, numeric[ci])}${selected}"${when}>${cellText(v, 'BLOB')}</td>`;
     });
     html += '</tr>';
   });
@@ -867,15 +653,6 @@ function cellClass(v, numericCol) {
   if (typeof v === 'object' && 'b' in v) return 'blob';
   if (v === '') return 'empty-cell';
   return '';
-}
-
-function cellText(v) {
-  if (v === null) return 'NULL';
-  if (typeof v === 'object' && 'b' in v) return 'BLOB · ' + LintApp.fmtBytes(v.b);
-  if (typeof v === 'object' && 't' in v) return esc(v.t.slice(0, 200)) + '…';
-  const s = String(v);
-  /* one line per cell; the full value is a click away */
-  return esc(s.length > 200 ? s.slice(0, 200) + '…' : s).replace(/\n/g, '<span class="empty-cell">↵</span>');
 }
 
 function syncPager() {
@@ -956,7 +733,6 @@ $('filter').addEventListener('keydown', (e) => {
    A cell's whole value
    ========================================================================== */
 let cellSeq = 0;
-let blobUrl = null;
 
 /* Choosing a cell fills the details panel, and shows it there if the panel
    is open. It never opens the panel: that is the person's to switch on. */
@@ -986,107 +762,13 @@ async function selectCell(r, ci) {
   }
 }
 
-let shownValue = null;     // what Copy copies
-let shownName = 'value.json';   // what the JSON viewer names it
+const panel = valuePanel($('panelValue'));
 
 function paintValue(col, where, v) {
-  if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; }
-  shownName = String(col).replace(/[^\w.-]+/g, '_') + '-' + String(where).replace(/\s+/g, '') + '.json';
-  const head = (kind) => `<div class="value-head"><span class="col">${esc(col)}</span>` +
-    `<span class="kind">${kind}</span><span class="where">${where}</span></div>`;
-  const p = $('panelValue');
-
-  if (v === null) {
-    shownValue = null;
-    p.innerHTML = head('null') + '<pre class="value-text null">NULL</pre>';
-    return;
-  }
-
-  if (typeof v === 'object' && v.blob) {
-    const b = v.blob;
-    shownValue = { hex: b.hex };
-    let html = head('blob');
-    if (b.bytes) {
-      blobUrl = URL.createObjectURL(new Blob([b.bytes], { type: b.image }));
-      html += `<img class="blob-img" src="${blobUrl}" alt="The stored image">`;
-    }
-    html += `<pre class="value-text hexdump">${hexdump(b.hex)}</pre>` +
-      `<p class="value-note"><b>${LintApp.fmtBytes(b.size)}</b>` +
-      (b.image ? ', an image (' + b.image.slice(6).toUpperCase() + ')' : '') +
-      (b.size > b.hex.length ? '. The first ' + LintApp.fmtBytes(b.hex.length) + ' are shown.' : '.') + '</p>' +
-      '<div class="drawer-actions"><button class="bordered" id="btnCopyValue">Copy as hex</button></div>';
-    p.innerHTML = html;
-    /* an icon-sized image is scaled up by whole steps, so it stays crisp */
-    const img = p.querySelector('.blob-img');
-    if (img) img.onload = () => {
-      const k = Math.floor(96 / Math.max(img.naturalWidth, img.naturalHeight));
-      if (k > 1) img.style.width = img.naturalWidth * k + 'px';
-    };
-    return;
-  }
-
-  if (typeof v === 'number' || typeof v === 'bigint') {
-    shownValue = String(v);
-    const when = asTime(v);
-    p.innerHTML = head(Number.isInteger(Number(v)) ? 'integer' : 'real') +
-      `<pre class="value-text">${esc(String(v))}</pre>` +
-      (when ? `<p class="value-note">As a Unix time: <b>${esc(when)}</b></p>` : '') +
-      '<div class="drawer-actions"><button class="bordered" id="btnCopyValue">Copy</button></div>';
-    return;
-  }
-
-  const text = String(v);
-  shownValue = text;
-  const json = asJSON(text);
-  p.innerHTML = head('text') +
-    `<pre class="value-text">${esc(json !== null ? json : text)}</pre>` +
-    `<p class="value-note">${fmtNum(text.length)} character${text.length === 1 ? '' : 's'}` +
-    (json !== null ? ', valid JSON — shown formatted' : '') + '</p>' +
-    '<div class="drawer-actions"><button class="bordered" id="btnCopyValue">Copy</button>' +
-    (json !== null ? '<button class="bordered" id="btnToJson">Open in JSON viewer</button>' : '') + '</div>';
-}
-
-$('panelValue').addEventListener('click', (e) => {
-  if (e.target.id === 'btnCopyValue') copyValue();
-  /* straight into the JSON viewer: the button already says where it goes */
-  else if (e.target.id === 'btnToJson') LintApp.openIn(shownValue, shownName, 'json');
-});
-
-function copyValue() {
-  if (shownValue === null) { LintApp.copy('NULL', 'NULL'); return; }
-  if (typeof shownValue === 'object') {
-    LintApp.copy(Array.from(shownValue.hex, (x) => x.toString(16).padStart(2, '0')).join(''), 'Hex');
-  } else LintApp.copy(shownValue, 'Value');
-}
-
-/* JSON stored in a text column is the most common thing to squint at */
-function asJSON(s) {
-  const t = s.trim();
-  if (!/^[[{]/.test(t)) return null;
-  try { return JSON.stringify(JSON.parse(t), null, 2); } catch (e) { return null; }
-}
-
-/* seconds or milliseconds since 1970, within a plausible span (2001–2100) */
-function asTime(v) {
-  const n = Number(v);
-  if (!Number.isInteger(n)) return null;
-  let ms = null;
-  if (n >= 978307200 && n < 4102444800) ms = n * 1000;
-  else if (n >= 978307200000 && n < 4102444800000) ms = n;
-  if (ms === null) return null;
-  return new Date(ms).toISOString().replace('T', ' ').replace(/\.000Z$|Z$/, ' UTC');
-}
-
-function hexdump(bytes) {
-  const lines = [];
-  /* eight bytes a line: sixteen does not fit the drawer's width */
-  for (let o = 0; o < bytes.length; o += 8) {
-    const row = bytes.subarray(o, o + 8);
-    const hx = Array.from(row, (x) => x.toString(16).padStart(2, '0')).join(' ').padEnd(23, ' ');
-    const as = Array.from(row, (x) => x >= 32 && x < 127 ? String.fromCharCode(x) : '·').join('');
-    lines.push(`<span class="off">${o.toString(16).padStart(6, '0')}</span>  ${hx}  <span class="asc">${esc(as)}</span>`);
-  }
-  return lines.join('\n');
+  const number = typeof v === 'number' || typeof v === 'bigint';
+  panel.show({ col, where, value: v, number, time: true,
+    kind: v === null ? 'null' : number ? (Number.isInteger(Number(v)) ? 'integer' : 'real')
+      : typeof v === 'object' ? 'blob' : 'text' });
 }
 
 /* ==========================================================================
@@ -1316,7 +998,7 @@ function openDrawer(tab) {
 }
 
 function valueHint() {
-  shownValue = null;
+  panel.forget();
   $('panelValue').innerHTML = '<p class="hint">Click a cell to see its whole value here: long text, formatted JSON, or a blob as hex.</p>';
 }
 
