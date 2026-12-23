@@ -29,6 +29,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/shared/theme.css">
 <link rel="stylesheet" href="/shared/app.css">
+<link rel="stylesheet" href="/shared/compare.css">
 <style>
 /* .env shows a report instead of a tree: what each program makes of the
    file, and what to fix. It reuses the shared tokens throughout. */
@@ -106,22 +107,6 @@
 .readers td.val { font-family: var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .readers tr.odd td.val { color: var(--warn); }
 .readers tr.cur td.who { color: var(--ink); font-weight: 600; }
-
-/* compared with .env.example: shown once there is one */
-.keys { display: flex; flex-wrap: wrap; gap: 4px; margin: var(--s1) 0 var(--s2); }
-.keys span { font-family: var(--mono); font-size: var(--fs-small); padding: 1px 7px; border-radius: var(--radius-sm); border: var(--hairline) solid var(--line); }
-.keys.missing span { color: var(--bad); }
-.keys.extra span { color: var(--muted); }
-.cmp-line { display: flex; align-items: baseline; gap: var(--s2); font-size: var(--fs-small); color: var(--ink); margin: var(--s2) 0 0; }
-.cmp-line .hint { color: var(--muted); }
-.cmp-line button { margin-left: auto; }
-#exampleText {
-  display: block; width: 100%; box-sizing: border-box;
-  min-height: 110px; resize: vertical;
-  font-family: var(--mono); font-size: var(--fs-small); line-height: 1.5;
-  background: var(--sunken); color: var(--ink);
-  border: var(--hairline) solid var(--line); border-radius: var(--radius); padding: var(--s2);
-}
 </style>
 </head>
 <body>
@@ -142,8 +127,7 @@ window.LINT_CONFIG = {
   searchPlaceholder: 'Filter variables…',
   /* fixing is what this tool is for, so Fix whitespace is the outlined one */
   actions: [
-    { id: 'btnFix', label: 'Fix whitespace', primary: true, key: 'shift+alt+f', title: 'Remove trailing spaces, invisible characters, a byte-order mark and Windows line endings' },
-    { id: 'btnCompare', label: 'Compare with example', title: 'Paste or choose .env.example: see which keys are missing here, and which it does not have' }
+    { id: 'btnFix', label: 'Fix whitespace', primary: true, key: 'shift+alt+f', title: 'Remove trailing spaces, invisible characters, a byte-order mark and Windows line endings' }
   ],
   /* every one but JSON is copied, ready to paste where it goes */
   convert: [
@@ -162,6 +146,7 @@ window.LINT_CONFIG = {
 <script src="/shared/theme-boot.js"></script>
 <script src="/shared/shell.js"></script>
 <script src="/shared/app.js"></script>
+<script src="/shared/compare.js"></script>
 <script src="parsers.js"></script>
 <script src="checks.js"></script>
 <script>
@@ -274,7 +259,6 @@ function tail(line, from, paint) {
    The report
    ========================================================================== */
 var current = null;          // the last analysis
-var exampleText = null, exampleName = null;
 var open = {};               // variables whose readers are shown
 
 function parse(text) {
@@ -434,37 +418,11 @@ function render() {
   }
   html += '</section>';
 
-  /* compared with .env.example, once there is one */
-  if (exampleText !== null) {
-    var cmp = C.compare(a, exampleText);
-    html += '<section class="env-sec" id="cmpSec"><h3>Compared with ' + esc(exampleName && exampleName !== 'pasted' ? exampleName : '.env.example') + '</h3>' +
-      (cmp.missing.length
-        ? '<div class="cmp-line"><span>Missing here</span><span class="hint">' + cmp.missing.length + ' in the example, not in this file</span>' +
-          '<button class="bordered" id="btnAddMissing">Add them</button></div>' +
-          '<div class="keys missing">' + cmp.missing.map(function (m) { return '<span title="' + esc(m.example ? 'Example value: ' + m.example : 'No example value') + '">' + esc(m.key) + '</span>'; }).join('') + '</div>'
-        : '<p class="cmp-line">Every key in the example is here.</p>') +
-      (cmp.extra.length
-        ? '<div class="cmp-line"><span>Not in the example</span><span class="hint">' + cmp.extra.length + ' left over, or missing from the example</span></div>' +
-          '<div class="keys extra">' + cmp.extra.map(function (k) { return '<span>' + esc(k) + '</span>'; }).join('') + '</div>'
-        : '') +
-      '<div class="cmp-line"><span class="hint">' + cmp.both + ' of ' + cmp.exampleCount + ' example keys are set here</span><button class="bordered" id="btnClearExample">Clear</button></div>' +
-      '</section>';
-  } else if (pasting) {
-    /* one place for both ways in: paste it, or choose the file */
-    html += '<section class="env-sec" id="cmpSec"><div class="cmp-line"><h3>Compare with .env.example</h3>' +
-      '<button class="bordered" id="btnChooseExample">Choose a file</button></div>' +
-      '<textarea id="exampleText" spellcheck="false" placeholder="Paste .env.example here"></textarea></section>';
-  }
-
   var keepScroll = el.scrollTop;
   el.innerHTML = html;
   el.scrollTop = keepScroll;
   document.getElementById('matchCount').textContent = q ? list.length + (list.length === 1 ? ' variable' : ' variables') : '';
-  var ex = document.getElementById('exampleText');
-  if (ex && pasteDraft) ex.value = pasteDraft;
 }
-
-var pasting = false, pasteDraft = '';
 
 var EMPTY = LintApp.emptyState({
   title: 'Paste a .env file to check it',
@@ -500,6 +458,7 @@ var SAMPLE = [
 
 var app = LintApp.init({
   id: 'env',
+  tabs: true,
   label: '.env',
   parse: parse,
   stats: stats,
@@ -537,6 +496,7 @@ var app = LintApp.init({
     /* the underlines follow the analysis, one step behind the typing */
     if (JSON.stringify(sq) !== JSON.stringify(squiggles)) { squiggles = sq; app.editor.paint(); }
     render();
+    if (cmp && cmp.comparing()) cmp.onEditorChanged();
   },
   sample: SAMPLE
 });
@@ -575,9 +535,6 @@ document.getElementById('tree').addEventListener('click', function (e) {
     render();
     return;
   }
-  if (t.id === 'btnClearExample') { exampleText = null; exampleName = null; pasting = false; pasteDraft = ''; render(); return; }
-  if (t.id === 'btnAddMissing') { addMissing(); return; }
-  if (t.id === 'btnChooseExample') { exampleInput.click(); return; }
 });
 
 /* a double click on a variable goes to its line */
@@ -593,51 +550,35 @@ document.getElementById('tree').addEventListener('change', function (e) {
   app.run();
 });
 
-document.getElementById('tree').addEventListener('input', function (e) {
-  if (e.target.id !== 'exampleText') return;
-  pasteDraft = e.target.value;
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(function () {
-    if (!pasteDraft.trim()) return;
-    exampleText = pasteDraft;
-    exampleName = 'pasted';
-    pasting = false;
-    render();
-  }, 700);
+/* ---------- Compare: the shared diff, over the values as the chosen
+   program reads them ---------- */
+var cmp = LintCompare.mount({
+  app: app, label: '.env', flat: true,
+  parse: function (text) {
+    var o = Object.create(null), n = 0;
+    C.analyze(text, readAs).vars.forEach(function (v) { if (v.value !== undefined) { o[v.key] = v.value; n++; } });
+    return n ? { ok: true, value: o } : { ok: false, message: 'No variables in it' };
+  },
+  /* .env.example is what a .env is held against, so it is the older one */
+  isOlder: function (name) { return /example|sample|template|dist\b/i.test(name); },
+  olderName: '.env.example, or an older .env,',
+  addMissing: addMissing
 });
 
-/* ---------- .env.example ---------- */
-var exampleInput = document.createElement('input');
-exampleInput.type = 'file';
-exampleInput.hidden = true;
-document.body.appendChild(exampleInput);
-exampleInput.addEventListener('change', function () {
-  var f = exampleInput.files[0];
-  exampleInput.value = '';
-  if (!f) return;
-  f.text().then(function (t) {
-    exampleText = t;
-    exampleName = f.name;
-    render();
-    document.getElementById('cmpSec').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, function () { LintApp.toast('Could not read that file'); });
-});
-
-document.getElementById('btnCompare').addEventListener('click', function () {
-  if (!current) { LintApp.toast('Open or paste a .env file first'); return; }
-  exampleText = null; pasting = true; render();
-  var ex = document.getElementById('exampleText');
-  if (ex) { ex.scrollIntoView({ block: 'nearest' }); ex.focus(); }
-});
-
-function addMissing() {
-  var cmp = C.compare(current, exampleText);
-  if (!cmp.missing.length) return;
-  var text = app.editor.getValue().replace(/\s*$/, '');
-  var add = '\n\n# From ' + (exampleName && exampleName !== 'pasted' ? exampleName : '.env.example') + '\n' +
-    cmp.missing.map(function (m) { return m.key + '=' + (m.example || ''); }).join('\n') + '\n';
-  replaceText(0, app.editor.getValue().length, text + add);
-  LintApp.toast('Added ' + cmp.missing.length + (cmp.missing.length === 1 ? ' key' : ' keys') + ' at the end. ' + UNDO + ' undoes it');
+/* Each key as its own file writes it, comment and quotes too. A value that
+   one line does not hold is written again, in quotes it does not contain. */
+function addMissing(keys, source, name) {
+  var vars = C.analyze(source, readAs).vars, lines = source.split(/\r\n?|\n/);
+  var add = vars.filter(function (v) { return keys.indexOf(v.key) !== -1; }).map(function (v) {
+    var line = lines[v.line - 1], again = C.analyze(line, readAs).vars[0];
+    if (again && again.key === v.key && again.value === v.value) return line;
+    var value = v.value || '';
+    var q = ["'", '"', '`'].filter(function (c) { return value.indexOf(c) === -1; })[0] || '"';
+    return v.key + '=' + (value && q + value + q);
+  });
+  var text = app.editor.getValue(), end = text.replace(/\s*$/, '').length;
+  replaceText(end, text.length, '\n\n# From ' + name + '\n' + add.join('\n') + '\n');
+  LintApp.toast('Added ' + add.length + (add.length === 1 ? ' key' : ' keys') + ' at the end. ' + UNDO + ' undoes it');
 }
 
 /* ---------- fixing a finding where it is ----------

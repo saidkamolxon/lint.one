@@ -431,6 +431,7 @@ var lastMulti = null;
 var offeredYaml = false;   // rewriting pasted JSON was offered for this document
 var app = LintApp.init({
   id: 'yaml',
+  tabs: true,
   label: 'YAML',
   parse: function (text) {
     var res = parse(text);

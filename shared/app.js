@@ -63,6 +63,8 @@ var ICONS = {
   /* the same pair turned left: the text folds away toward the edge */
   fold: '<path d="M11.5 7l-5 5 5 5M17.5 7l-5 5 5 5"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  compare: '<path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
   wrap: '<path d="M3 6h18M3 12h13a3 3 0 0 1 0 6h-4m0 0 2.5-2.5M12 18l2.5 2.5M3 18h5"/>',
   theme: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18" /><path d="M12 3a9 9 0 0 1 0 18" fill="currentColor" stroke="none"/>',
   filter: '<path d="M4 5h16l-6.2 7.4V19l-3.6 1.6v-8.2z"/>',
@@ -1883,18 +1885,249 @@ function init(config) {
     onChange: function () { syncEmpty(); syncDocument(); schedule(); }
   });
 
-  /* What the chip calls the document: the file's name when one was opened,
-     dropped or handed over; otherwise "Pasted JSON" once there is text.
-     Editing keeps the name; emptying the editor by hand closes it. */
-  var docName = null;
+  /* The open documents. One is in the editor (cur) and the others wait with
+     their text. A document is named after its file when one was opened,
+     dropped or handed over; otherwise "Pasted JSON". Editing keeps the name;
+     emptying the editor closes it. A tool with config.tabs keeps several,
+     each a tab after Open; the rest hold one, shown as the chip. */
+  var docs = [], cur = null, docIds = 0, nextName = null, drawn = '';
+  /* `take(name, text)` lets Compare claim a file that arrives while it is
+     open; `changed(shown)` tells it the tabs changed, or one was picked */
+  var docsApi = {
+    take: null, changed: null,
+    /* a tab that is not a document (Compare's): `extra()` gives its {label,
+       title, on} or null, `extraPick(close)` is a click on it or on its × */
+    extra: function () { return null; }, extraPick: null,
+    draw: drawDocs,
+    list: function () { return docs.map(function (d) { return { id: d.id, label: labelFor(d), active: d === cur }; }); },
+    text: function (id) { var d = docById(id); return !d ? '' : d === cur ? editor.getValue() : d.text; },
+    /* a document added behind the one in the editor; returns its id */
+    add: function (name, text) { var d = newDoc(name); d.text = text; drawDocs(); return d.id; },
+    paste: function (text) {
+      var out = null;
+      try { out = config.formatPaste && config.formatPaste(text); } catch (e) {}
+      return docsApi.add('Pasted ' + config.label, out || text);
+    },
+    show: showDoc
+  };
+
+  function docById(id) { return docs.filter(function (d) { return d.id === id; })[0]; }
+  function labelFor(d) { return d.name + (d.n > 1 ? ' (' + d.n + ')' : ''); }
+
+  /* two documents of one name are told apart by a number beside it */
+  function nameDoc(d, name) {
+    var n = 1;
+    while (docs.some(function (o) { return o !== d && o.name === name && o.n === n; })) n++;
+    d.name = name;
+    d.n = n;
+  }
+  function newDoc(name) {
+    var d = { id: ++docIds, text: '', top: 0, caret: 0 };
+    nameDoc(d, name);
+    docs.push(d);
+    return d;
+  }
+
+  /* A tab's name becomes a field: Enter or a click elsewhere keeps the new
+     name, Esc or an empty field the old one. */
+  function renameDoc(id, byKey) {
+    showDoc(id);
+    var d = docById(id), chip = $('docTabs').querySelector('[data-doc="' + id + '"]');
+    if (!d || !chip || chip.querySelector('input')) return;
+    var input = document.createElement('input');
+    input.className = 'doc-rename';
+    input.value = d.name;
+    input.maxLength = 80;
+    input.size = Math.max(8, Math.min(24, d.name.length));
+    input.spellcheck = false;
+    input.setAttribute('aria-label', 'New name for ' + labelFor(d));
+    chip.querySelector('.doc-pick').replaceWith(input);
+    input.focus();
+    /* the extension stays unless it is typed over, as in a file manager */
+    var dot = d.name.lastIndexOf('.');
+    input.setSelectionRange(0, dot > 0 ? dot : d.name.length);
+
+    var done = false, pressed = false;
+    function press(e) { pressed = e.target !== input; }
+    window.addEventListener('mousedown', press, true);
+    function finish(keep, typed) {
+      if (done) return;
+      done = true;
+      window.removeEventListener('mousedown', press, true);
+      var name = input.value.trim();
+      if (keep && name && name !== d.name) { nameDoc(d, name); d.renamed = true; }
+      var draw = function () {
+        setTimeout(function () {
+          /* the redraw gives focus back to the row that had it */
+          if (!byKey) input.blur();
+          drawn = '';
+          drawDocs();
+          /* back to the tab for who came by keyboard; a mouse needs no ring */
+          var pick = byKey && typed && $('docTabs').querySelector('[data-doc="' + id + '"] .doc-pick');
+          if (pick) pick.focus();
+        });
+      };
+      /* a click that ends it must land where it was aimed, so the tabs
+         move only once the button is up */
+      if (pressed) window.addEventListener('mouseup', draw, { once: true, capture: true });
+      else draw();
+    }
+    input.addEventListener('blur', function () { finish(true); });
+    input.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== 'Escape' || e.isComposing) return;
+      e.preventDefault();
+      e.stopPropagation();
+      finish(e.key === 'Enter', true);
+    });
+  }
+
   function syncDocument() {
     if (!editor.getValue()) {
-      docName = null;
-      setDocument(null);
+      if (cur) docs.splice(docs.indexOf(cur), 1);
+      cur = null;
+    } else if (!cur) cur = newDoc(nextName || 'Pasted ' + config.label);
+    nextName = null;
+    drawDocs();
+  }
+
+  /* the text in the editor is put away, and the editor is free for another */
+  function park() {
+    if (cur) {
+      cur.text = editor.getValue();
+      cur.top = editor.input.scrollTop;
+      cur.caret = editor.input.selectionStart;
+    }
+    cur = null;
+    if (!config.tabs) docs = [];
+  }
+
+  /* a document that arrives: in a tab of its own, where there are tabs */
+  function openDoc(name, text) {
+    if (docsApi.changed) docsApi.changed(true);
+    park();
+    nextName = name;
+    tree.arrive();
+    editor.setValue(text);
+  }
+
+  function loadDoc(d) {
+    cur = d;
+    editor.setValue(d.text);
+    editor.input.setSelectionRange(d.caret, d.caret);
+    editor.input.scrollTop = d.top;
+    editor.syncScroll();
+    editor.trackCaret();
+    /* at once: the tree must not show the document before this one */
+    clearTimeout(parseTimer);
+    run();
+  }
+
+  function showDoc(id) {
+    var d = docById(id);
+    if (docsApi.changed) docsApi.changed(true);
+    if (!d || d === cur) return;
+    park();
+    loadDoc(d);
+  }
+
+  function closeDoc(id) {
+    var d = docById(id), i = docs.indexOf(d), next = docs[i + 1] || docs[i - 1];
+    if (!d) return;
+    if (d !== cur) { docs.splice(i, 1); drawDocs(); }
+    else {
+      park();
+      docs.splice(i, 1);
+      if (next) loadDoc(next); else closeDocument();
+    }
+    showToast('Closed ' + labelFor(d), { label: 'Undo', href: '#', onFollow: function () {
+      docs.splice(i, 0, d);
+      showDoc(id);
+    } });
+  }
+
+  /* The documents live in this page alone. Leaving asks first when that
+     would lose more than one paste or one opened file: several tabs, or
+     text edited here. */
+  if (config.tabs) window.addEventListener('beforeunload', function (e) {
+    if (docs.length > 1 || docs.some(function (d) { return d.edited; })) e.preventDefault();
+  });
+
+  function drawDocs() {
+    if (!config.tabs) {
+      if (cur) setDocument(cur.name, closeDocument); else setDocument(null);
       return;
     }
-    if (docName === null) docName = 'Pasted ' + config.label;
-    setDocument(docName, closeDocument);
+    var x = docsApi.extra(), over = !!(x && x.on);
+    docClose = over ? function () { docsApi.extraPick(true); } : cur ? function () { closeDoc(cur.id); } : null;
+    /* called on every keystroke; the tabs rarely change with one */
+    var now = docs.map(function (d) { return d.id + labelFor(d); }).join() + '|' + (cur ? cur.id : '') + '|' + (x ? x.on + x.label : '');
+    if (now === drawn) return;
+    drawn = now;
+    var bar = $('docTabs');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'docTabs';
+      bar.className = 'doc-tabs';
+      bar.setAttribute('role', 'group');
+      bar.setAttribute('aria-label', 'Open documents');
+      bar.addEventListener('click', function (e) {
+        var chip = e.target.closest('[data-doc]');
+        if (e.target.closest('.doc-new')) { newTab(); return; }
+        if (e.target.closest('.doc-extra')) { docsApi.extraPick(!!e.target.closest('.doc-close')); return; }
+        if (!chip || e.target.closest('.doc-rename')) return;
+        if (e.target.closest('.doc-close')) closeDoc(+chip.dataset.doc);
+        else showDoc(+chip.dataset.doc);
+      });
+      bar.addEventListener('dblclick', function (e) {
+        var pick = e.target.closest('[data-doc] .doc-pick');
+        if (pick) renameDoc(+pick.parentNode.dataset.doc);
+      });
+      bar.addEventListener('keydown', function (e) {
+        var pick = e.key === 'F2' && e.target.closest('[data-doc] .doc-pick');
+        if (pick) { e.preventDefault(); renameDoc(+pick.parentNode.dataset.doc, true); }
+      });
+      /* the middle button closes a tab, as in a browser */
+      bar.addEventListener('auxclick', function (e) {
+        var chip = e.target.closest('[data-doc]');
+        if (e.button !== 1) return;
+        if (chip) { e.preventDefault(); closeDoc(+chip.dataset.doc); }
+        else if (e.target.closest('.doc-extra')) { e.preventDefault(); docsApi.extraPick(true); }
+      });
+      $('btnLoad').after(bar);
+    }
+    bar.classList.toggle('many', docs.length + (cur ? 0 : 1) + (x ? 1 : 0) > 1);
+    /* the row is rebuilt, so a tab reached by keyboard is focused again */
+    var held = bar.contains(document.activeElement);
+    var closer = function (label, on) {
+      return '<button type="button" class="doc-close" aria-label="Close ' + label + '" title="Close' +
+        (on ? ' (' + keyText('alt+w') + ')' : '') + '">' + svg(ICONS.close) + '</button></span>';
+    };
+    /* the document in the editor alone has .doc-name: the name other code reads */
+    bar.innerHTML = docs.map(function (d) {
+      var on = d === cur && !over, label = esc(labelFor(d));
+      return '<span class="doc-chip' + (on ? ' on' : '') + '" data-doc="' + d.id + '">' +
+        '<button type="button" class="doc-pick" title="' + label + '\nDouble-click or F2 to rename"' + (on ? ' aria-current="true"' : '') + '>' +
+          '<span class="' + (d === cur ? 'doc-name' : 'doc-other') + '"' + (d.renamed ? ' data-renamed' : '') + '>' + esc(d.name) + '</span>' +
+          (d.n > 1 ? '<span class="doc-n">' + d.n + '</span>' : '') + '</button>' + closer(label, on);
+    }).join('') + (!x ? '' : '<span class="doc-chip doc-extra' + (over ? ' on' : '') + '">' +
+        '<button type="button" class="doc-pick" title="' + esc(x.title) + '"' + (over ? ' aria-current="true"' : '') + '>' +
+          svg(ICONS.compare) + '<span class="doc-other">' + esc(x.label) + '</span></button>' + closer(esc(x.title), over)) +
+      (!docs.length ? '' : cur
+      ? '<button type="button" class="doc-new" aria-label="New tab" title="Paste or open another document in a new tab">' + svg(ICONS.plus) + '</button>'
+      : '<span class="doc-chip on"><span class="doc-pick" aria-current="true"><span class="doc-other">New tab</span></span></span>');
+    var on = bar.querySelector('[aria-current]');
+    if (on) on.parentNode.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (held && cur) on.focus();
+    if (docsApi.changed) docsApi.changed(false);
+  }
+
+  /* an empty editor over the tabs already open; what lands in it is a new one */
+  function newTab() {
+    if (docsApi.changed) docsApi.changed(true);
+    park();
+    $('search').value = '';
+    editor.setValue('');
+    editor.input.focus();
   }
 
   /* While the editor is empty the page is just the editor and a prompt
@@ -1973,6 +2206,8 @@ function init(config) {
     formatNext = !!config.formatPaste;
   });
   editor.input.addEventListener('input', function (e) {
+    /* the paste that brings a document is not an edit of it */
+    if (cur && !formatNext && e.inputType !== 'insertFromPaste') cur.edited = true;
     asPasted = null;
     if (!formatNext || e.inputType !== 'insertFromPaste') { formatNext = false; return; }
     formatNext = false;
@@ -2024,8 +2259,11 @@ function init(config) {
     var v = editor.getValue();
     if (!v) return;
     var ext = lc.ext || config.id;
-    var name = docName && /\.[A-Za-z0-9]{1,12}$/.test(docName) ? docName
-      : (/^Sample/.test(docName || '') ? 'sample' : 'pasted') + '.' + ext;
+    var named = cur ? cur.name : '';
+    /* a name given to the tab is kept, with the extension if it has none */
+    var name = cur && cur.renamed ? named + (/\.[A-Za-z]\w{0,11}$/.test(named) ? '' : '.' + ext)
+      : /\.[A-Za-z0-9]{1,12}$/.test(named) ? named
+      : (/^Sample/.test(named) ? 'sample' : 'pasted') + '.' + ext;
     download(v, name);
   });
 
@@ -2038,9 +2276,7 @@ function init(config) {
   }
 
   on('btnSample', function () {
-    tree.arrive();
-    docName = 'Sample ' + config.label;
-    editor.setValue(config.sample.trim());
+    openDoc('Sample ' + config.label, config.sample.trim());
   });
   /* the empty prompt (and a tree empty state) offer Open and the sample
      where a first-time visitor looks */
@@ -2061,9 +2297,14 @@ function init(config) {
 
   on('btnLoad', function () { $('fileInput').click(); });
   $('fileInput').addEventListener('change', function (e) {
-    if (e.target.files[0]) readFile(e.target.files[0]);
+    openFiles(e.target.files);
     e.target.value = '';
   });
+
+  $('fileInput').multiple = !!config.tabs;
+  function openFiles(files) {
+    Array.prototype.slice.call(files || [], 0, config.tabs ? undefined : 1).forEach(readFile);
+  }
 
   function readFile(file) {
     /* a tool that can show a file too large for the editor another way
@@ -2081,9 +2322,7 @@ function init(config) {
       return;
     }
     var opened = function (text) {
-      docName = file.name;
-      tree.arrive();
-      editor.setValue(String(text));
+      if (!docsApi.take || !docsApi.take(file.name, String(text))) openDoc(file.name, String(text));
       showToast('Opened ' + file.name + ' (' + fmtBytes(file.size) + ')');
     };
     /* a tool whose files can be binary (a DER certificate) turns them into
@@ -2113,8 +2352,7 @@ function init(config) {
     });
   });
   document.addEventListener('drop', function (e) {
-    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-    if (f) readFile(f);
+    openFiles(e.dataTransfer && e.dataTransfer.files);
   });
 
   /* a file dropped on the landing page arrives here */
@@ -2404,12 +2642,13 @@ function init(config) {
     for (var i = 0; i < keyed.length; i++) {
       if (!keyMatches(e, keyed[i].dataset.key)) continue;
       e.preventDefault();
-      keyed[i].click();
+      /* Compare hides these: they would act on one document of the two */
+      if (!body.classList.contains('comparing') || !keyed[i].closest('.tool-actions')) keyed[i].click();
       return;
     }
 
     if (keyMatches(e, 'mod+enter')) {
-      if (fmtBtn) { e.preventDefault(); fmtBtn.click(); }
+      if (fmtBtn && !body.classList.contains('comparing')) { e.preventDefault(); fmtBtn.click(); }
     } else if (keyMatches(e, 'mod+f')) {
       e.preventDefault();
       /* from the text, Find searches the text, what is selected in it first;
@@ -2478,6 +2717,7 @@ function init(config) {
 
   return {
     editor: editor,
+    docs: docsApi,
     tree: tree,
     run: run,
     schedule: schedule,
@@ -2639,7 +2879,7 @@ function convertedName(from, to) {
   var chip = document.querySelector('.doc-name');
   var name = chip ? chip.textContent.trim() : '';
   var m = /^(.+)\.[A-Za-z0-9]{1,8}$/.exec(name);
-  return (m ? m[1] : 'from-' + from) + '.' + ext;
+  return (m ? m[1] : chip && 'renamed' in chip.dataset ? name : 'from-' + from) + '.' + ext;
 }
 
 function openConverted(text, label, from, dest) {

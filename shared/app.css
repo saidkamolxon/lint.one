@@ -113,7 +113,7 @@ body {
   border-radius: var(--radius);
   color: var(--muted);
 }
-.doc-name {
+.doc-name, .doc-other {
   max-width: 28ch; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: var(--fs-small); font-weight: 500; color: var(--ink);
@@ -126,6 +126,31 @@ body {
 }
 .doc-close:hover { color: var(--ink); }
 .doc-close svg { width: 13px; height: 13px; display: block; }
+
+/* Several documents open: the same chip for each, side by side. The one in
+   the editor is lit, and past the room there is, the row scrolls. */
+.doc-tabs { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 0 1 auto; overflow-x: auto; scrollbar-width: none; scroll-padding-right: 30px; margin-left: var(--s1); }
+.doc-tabs .doc-chip { flex: none; margin: 0; padding: 0 2px 0 0; background: transparent; border-color: transparent; }
+.doc-tabs .doc-chip:hover { background: var(--row-hover); }
+.doc-tabs .doc-chip.on { background: var(--row-active); }
+.doc-tabs .on .doc-name, .doc-tabs .on .doc-other { font-weight: 600; color: var(--ink); }
+.doc-tabs span.doc-pick { padding-right: 6px; }
+.doc-tabs .doc-pick { display: flex; align-items: center; gap: 5px; min-width: 0; height: 26px; padding: 0 2px 0 var(--s2); background: none; border: 0; }
+.doc-tabs .doc-name, .doc-tabs .doc-other { max-width: 20ch; }
+.doc-other { color: var(--muted); }
+.doc-n { flex: none; padding: 0 4px; border-radius: var(--radius-sm); background: var(--row-active); font-size: var(--fs-micro); color: var(--muted); }
+.doc-tabs .doc-chip:not(.on) .doc-name { color: var(--muted); }
+.doc-extra .doc-pick svg { flex: none; width: 14px; height: 14px; color: var(--muted); }
+.doc-tabs .doc-extra .doc-other { max-width: 36ch; line-height: 16px; }
+/* the ring goes round the whole tab, inside it: the row clips what is outside */
+.doc-tabs .doc-pick:focus-visible { outline: none; box-shadow: none; }
+.doc-tabs .doc-chip:has(.doc-pick:focus-visible) { box-shadow: inset 0 0 0 2px var(--gutter-cur); }
+.doc-rename:focus-visible { outline: none; box-shadow: none; }
+.doc-rename { height: 24px; margin-left: 1px; padding: 0 6px; font: 600 var(--fs-small) var(--ui); color: var(--ink); background: var(--surface); border: var(--hairline) solid var(--gutter-cur); border-radius: var(--radius-sm); }
+.doc-new { width: 26px; height: 26px; padding: 0; display: grid; place-items: center; flex: none; color: var(--muted); }
+/* in reach however many tabs there are */
+.doc-tabs .doc-new { position: sticky; right: 0; background: var(--raised); }
+.doc-new svg { width: 14px; height: 14px; }
 
 /* Buttons */
 button {
@@ -907,6 +932,12 @@ body.dragover .empty-prompt h2 { color: var(--hue); }
   /* the name gives way first; the × stays so a phone can still close */
   .doc-name { display: none; }
   .doc-chip { flex: none; margin-left: 0; padding: 0; border: 0; background: transparent; }
+  .doc-new { display: none; }
+  /* two or more get a row of their own, with their names */
+  .toolbar:has(.doc-tabs.many) { flex-wrap: wrap; }
+  .doc-tabs.many { order: 9; flex: 0 0 100%; margin: 0; }
+  .doc-tabs.many .doc-name, .doc-tabs.many .doc-new { display: grid; }
+  .doc-tabs.many .doc-pick { height: 32px; }
   :root { --gutter-w: 40px; }
   .toolbar { gap: 2px; padding: var(--s2) 6px; }
 }
