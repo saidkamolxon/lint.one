@@ -357,22 +357,6 @@ function analyze(text, readAs) {
 }
 
 /* ==========================================================================
-   Comparing with .env.example
-   ========================================================================== */
-function compare(analysis, exampleText) {
-  var ex = P.node(exampleText);
-  var exKeys = [], exVals = {};
-  ex.entries.forEach(function (e) { if (exKeys.indexOf(e.key) === -1) exKeys.push(e.key); exVals[e.key] = e.value; });
-  var have = analysis.vars.map(function (v) { return v.key; });
-  return {
-    missing: exKeys.filter(function (k) { return have.indexOf(k) === -1; }).map(function (k) { return { key: k, example: exVals[k] }; }),
-    extra: have.filter(function (k) { return exKeys.indexOf(k) === -1; }),
-    both: have.filter(function (k) { return exKeys.indexOf(k) !== -1; }).length,
-    exampleCount: exKeys.length
-  };
-}
-
-/* ==========================================================================
    Writing it out
    ========================================================================== */
 function yamlString(v) {
@@ -425,7 +409,7 @@ var EXPORTS = {
   }
 };
 
-var api = { analyze: analyze, compare: compare, exports: EXPORTS, toExample: toExample, validate: validate, kindOf: kindOf };
+var api = { analyze: analyze, exports: EXPORTS, toExample: toExample, validate: validate, kindOf: kindOf };
 if (typeof module === 'object' && module.exports) module.exports = api;
 else global.EnvChecks = api;
 })(this);

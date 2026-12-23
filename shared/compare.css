@@ -1,46 +1,96 @@
 /* ==========================================================================
-   lint.one — Compare (see compare.js), for JSON, YAML and XML
+   lint.one — Compare (see compare.js), for JSON, YAML, XML and ENV
    ========================================================================== */
 #compare { flex: 1; min-height: 0; display: none; flex-direction: column; }
 body.comparing #tree { display: none; }
 body.comparing #compare { display: flex; }
 
-/* the tree bar keeps its Tree | Compare switch and trades search and the
-   tree's own buttons for the diff's */
+/* the tree bar trades search and the tree's own buttons for the diff's */
 .cmp-tools { display: none; flex: 1; min-width: 0; align-items: center; gap: var(--s1); font-size: var(--fs-small); color: var(--muted); }
 body.comparing .cmp-tools { display: flex; }
-body.comparing #treePane .treebar > :not(.mode-seg):not(.cmp-tools) { display: none !important; }
-.cmp-tools .summary { flex: 1; min-width: 0; padding-left: var(--s1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.comparing #treePane .treebar > :not(.cmp-tools) { display: none !important; }
+.cmp-tools .summary { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cmp-tools .summary b { font-weight: 600; }
 .cmp-tools .n-add { color: var(--ok); }
 .cmp-tools .n-del { color: var(--bad); }
 .cmp-tools .n-chg { color: var(--warn); }
 .cmp-tools .pos { font-variant-numeric: tabular-nums; padding: 0 var(--s1); white-space: nowrap; }
 
-.cmp-side { flex: none; height: 30%; min-height: 96px; display: flex; flex-direction: column; border-bottom: var(--hairline) solid var(--line); }
+/* the summary's counts are switches: one shows its kind of change alone */
+.cmp-tools .summary button + button { margin-left: var(--s1); }
+.cmp-tools .summary button { padding: 2px 6px; font-size: var(--fs-small); color: var(--muted); border-color: var(--line); outline-offset: -2px; }
+.cmp-tools .summary button[aria-pressed="true"] { color: var(--ink); background: var(--row-active); border-color: var(--gutter-cur); }
+#cmpAdd { padding: 3px 10px; font-size: var(--fs-small); color: var(--gutter-cur); border-color: var(--gutter-cur); font-weight: 600; }
+/* nothing compared yet */
+body.comparing #treePane .treebar:has(.idle) { display: none; }
+
+/* the two documents, by tab: the older in red and the newer in green, the
+   colours their lines have below */
 .cmp-head {
-  display: flex; align-items: center; gap: var(--s1); flex: none;
-  padding: var(--s1) var(--s2) var(--s1) var(--s3);
+  display: grid; grid-template-columns: 1fr 1fr; align-items: center; flex: none; position: relative;
+  padding: var(--s1) 0;
+  /* the same room for a scrollbar as below, so New sits over its column */
+  overflow: hidden; scrollbar-gutter: stable;
   background: var(--raised);
   border-bottom: var(--hairline) solid var(--line);
-  font-size: var(--fs-small); color: var(--muted);
 }
-.cmp-head .name { font-weight: 600; color: var(--ink); }
-.cmp-head .state { margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.cmp-head .state.ok { color: var(--ok); }
-.cmp-head .state.err { color: var(--bad); }
-.cmp-side textarea {
-  flex: 1; min-height: 0; resize: none;
-  border: 0; outline: none;
-  background: var(--surface); color: var(--ink);
-  font-family: var(--mono); font-size: var(--code-size, var(--fs-base)); line-height: 1.55;
-  padding: var(--s2) var(--s3);
-  white-space: pre; tab-size: 2;
+.cmp-doc { padding-inline: var(--s3);
+  display: flex; align-items: center; gap: var(--s2); min-width: 0; font-size: var(--fs-small); font-weight: 600; }
+#cmpSwap { position: absolute; right: calc(50% + 14px); }
+.cmp-doc.old { padding-right: 52px; }
+.cmp-doc button { padding: 3px 8px; font-size: var(--fs-small); color: var(--muted); }
+.cmp-doc button:hover { color: var(--ink); }
+.cmp-doc :focus-visible, #cmpSwap:focus-visible { outline-offset: -2px; }
+.cmp-doc > span { flex: none; padding: 1px 7px; border-radius: var(--radius-sm); }
+.cmp-doc.old > span { color: var(--bad); background: color-mix(in srgb, var(--bad) 13%, transparent); }
+.cmp-doc.new > span { color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, transparent); }
+.cmp-doc select {
+  flex: 0 1 auto; min-width: 0; max-width: 40ch; height: 28px; padding: 0 var(--s1);
+  font-family: var(--ui); font-size: var(--fs-small); color: var(--ink);
+  background: var(--sunken); border: var(--hairline) solid var(--line); border-radius: var(--radius);
 }
-.cmp-side textarea::placeholder { color: var(--faint); font-family: var(--ui); }
+
+/* choosing the other document */
+.cmp-body:has(.empty-state) { padding-bottom: 0; }
+.cmp-body .empty-state { font-family: var(--ui); margin: 0 auto; padding-block: min(12vh, 90px) var(--s5); max-width: 600px; }
+.cmp-body .empty-state h2 { margin-bottom: var(--s4); overflow-wrap: anywhere; }
+.cmp-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s2); margin-bottom: var(--s3); }
+.cmp-tabs button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+#cmpPaste {
+  display: block; width: min(560px, 100%); height: 130px; margin: 0 auto var(--s3); padding: var(--s3); resize: vertical;
+  font-family: var(--mono); font-size: var(--fs-base); color: var(--ink);
+  background: var(--sunken); border: var(--hairline) solid var(--line); border-radius: var(--radius);
+}
+.cmp-body .empty-state .cmp-label { margin: 0 0 var(--s2); font-size: var(--fs-small); font-weight: 600; }
+.cmp-body .empty-state .cmp-note { margin-top: var(--s3); font-size: var(--fs-small); }
+
+/* the comparison is a tab of its own: neither the text nor the tree is under it */
+body.comparing #editorPane, body.comparing #divider, body.comparing #editorRail { display: none !important; }
+body.comparing #treePane { display: flex; }
+body.is-empty #btnCompare { visibility: hidden; }
+/* the accent as an outline: Open alone is filled with it */
+#btnCompare { color: var(--gutter-cur); border-color: var(--gutter-cur); font-weight: 600; }
+#btnCompare:hover { background: var(--hue-wash); }
+#btnCompare[aria-pressed="true"] { color: var(--ink); }
+@media (max-width: 720px) {
+  /* the counts and the steps on one row, the layouts on the next */
+  body.comparing #treePane .treebar { flex-wrap: wrap; }
+  body.comparing .cmp-tools { display: contents; }
+  .cmp-tools .summary { flex: 1 0 120px; }
+  .cmp-tools .summary .w { display: none; }
+  .cmp-tools .pos { font-size: var(--fs-small); color: var(--muted); }
+  .cmp-tools .seg { order: 1; }
+  #cmpAdd { order: 2; margin-left: auto; }
+  /* Text | Tree is about one document */
+  body.comparing .tabs { display: none; }
+  .cmp-doc { gap: var(--s1); padding-inline: var(--s2); }
+  .cmp-doc.old { padding-right: 34px; }
+  #cmpSwap { right: 50%; }
+  .cmp-doc button { padding-inline: 4px; }
+}
 
 .cmp-body {
-  flex: 1; overflow: auto;
+  flex: 1; overflow: auto; scrollbar-gutter: stable;
   font-family: var(--mono); font-size: var(--code-size, var(--fs-base)); line-height: 1.6;
   padding-bottom: 40vh;
 }
@@ -69,13 +119,14 @@ body.comparing #treePane .treebar > :not(.mode-seg):not(.cmp-tools) { display: n
 .d-hunk {
   position: sticky; top: 0; z-index: 1;
   padding: var(--s1) var(--s3) var(--s1) 3ch;
-  background: color-mix(in srgb, var(--hue) 9%, var(--raised));
-  border-block: var(--hairline) solid color-mix(in srgb, var(--hue) 22%, var(--line));
-  color: var(--hue); font-size: calc(var(--code-size, var(--fs-base)) * 0.85);
+  background: var(--raised);
+  border-block: var(--hairline) solid var(--line);
+  color: var(--muted); font-size: calc(var(--code-size, var(--fs-base)) * 0.85);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   cursor: pointer;
 }
-.d-hunk:hover { text-decoration: underline; }
+.d-hunk:hover { color: var(--ink); text-decoration: underline; }
+.d-hunk span { margin-left: var(--s3); font-family: var(--ui); }
 .d-fold {
   display: block; width: 100%; text-align: left;
   padding: 2px var(--s3) 2px 3ch;
@@ -84,19 +135,29 @@ body.comparing #treePane .treebar > :not(.mode-seg):not(.cmp-tools) { display: n
   font-family: var(--ui); font-size: var(--fs-small);
 }
 .d-fold:hover { color: var(--hue); background: var(--hue-wash); }
-.d-current { box-shadow: inset 3px 0 0 var(--hue); }
+/* the change stepped to: a bar, and its own colour deeper */
+.d-current { box-shadow: inset 4px 0 0 var(--gutter-cur); }
+.d-add.d-current, .dt .dt-add > .row.d-current { background: color-mix(in srgb, var(--ok) 24%, transparent); }
+.d-del.d-current, .dt .dt-del > .row.d-current { background: color-mix(in srgb, var(--bad) 24%, transparent); }
+.dt .dt-chg > .row.d-current { background: color-mix(in srgb, var(--warn) 24%, transparent); }
 .d-notice { padding: var(--s3); font-family: var(--ui); font-size: var(--fs-small); color: var(--muted); }
+
+/* one kind of change alone, in the structure */
+[data-only="add"] .dt-chg, [data-only="add"] .dt-del,
+[data-only="del"] .dt-chg, [data-only="del"] .dt-add,
+[data-only="chg"] .dt-add, [data-only="chg"] .dt-del { display: none; }
 
 /* side by side: the same lines, before on the left and after on the right */
 /* tree: the shared tree's rows, tinted by what happened to each node */
 .cmp-body.as-tree { padding: var(--s2) var(--s3) 40vh var(--s2); line-height: 1.55; }
 .dt .row { cursor: pointer; }
-.dt .row.d-current { box-shadow: inset 3px 0 0 var(--hue); }
+.dt .row.d-current { border-radius: 0; }
 .dt .dt-add > .row { background: color-mix(in srgb, var(--ok) 13%, transparent); }
 .dt .dt-del > .row { background: color-mix(in srgb, var(--bad) 13%, transparent); }
 .dt .dt-chg > .row { background: color-mix(in srgb, var(--warn) 12%, transparent); }
-.dt .dt-same > .row { opacity: 0.55; }
-.dt .dt-same > .row:hover { opacity: 1; }
+.dt .idx, .dt .cnt { color: var(--muted); }
+/* unchanged: quiet by losing its colours, not by fading below legible */
+.dt .dt-same > .row, .dt .dt-same > .row * { color: var(--muted); font-weight: 400; }
 .dt-tag {
   flex: none; width: 2ch; text-align: center; font-weight: 700; margin-right: var(--s1);
 }
@@ -115,3 +176,7 @@ body.comparing #treePane .treebar > :not(.mode-seg):not(.cmp-tools) { display: n
 
 .cmp-body.side-by-side .d-pair { display: grid; grid-template-columns: 1fr 1fr; }
 .cmp-body.side-by-side .d-pair > .d-row + .d-row { border-left: var(--hairline) solid var(--line); }
+
+/* what acts on one document waits until one is shown again */
+body.comparing .tool-actions { visibility: hidden; }
+body.comparing #statusMsg, body.comparing .status .dot { visibility: hidden; }
