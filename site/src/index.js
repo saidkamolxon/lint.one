@@ -2,34 +2,25 @@
 
    The tools live at paths rather than subdomains because search engines pool
    a domain's authority across its paths and largely split it across
-   subdomains. With six tools that meant six reputations starting from zero.
+   subdomains. With a dozen tools that meant a dozen reputations starting from zero.
 
    Beyond serving static assets this worker does two things: it keeps one
    canonical spelling per tool, and it turns a request for a format that does
    not exist yet into something useful — a page that says so and counts how
    many people wanted it. */
 
+import '../../shared/ext.js';
+
 const TOOLS = ['json', 'xml', 'yaml', 'csv', 'pdf', 'log', 'audio', 'sqlite', 'parquet', 'env', 'har', 'cert'];
 
 /* Other names people type for a format we read, each sent to the tool that
-   reads it: /yml is /yaml, /db is /sqlite. The same names the landing page
-   routes a dropped file by, so a path and a file never disagree. Subdomains
-   arrive here as paths (the redirect worker makes yml.lint.one /yml), so
-   they follow too. */
+   reads it: /yml is /yaml, /db is /sqlite. Every extension the landing page
+   routes a dropped file by, so a path and a file never disagree, and a few
+   words that are not extensions. Subdomains arrive here as paths (the
+   redirect worker makes yml.lint.one /yml), so they follow too. */
 const ALIASES = {
-  yml: 'yaml',
-  geojson: 'json', jsonc: 'json',
-  svg: 'xml', xsd: 'xml', xsl: 'xml', xslt: 'xml', plist: 'xml',
-  rss: 'xml', atom: 'xml', kml: 'xml', gpx: 'xml',
-  tsv: 'csv', psv: 'csv',
-  logs: 'log', txt: 'log', out: 'log', err: 'log', jsonl: 'log', ndjson: 'log',
-  mp3: 'audio', wav: 'audio', flac: 'audio', ogg: 'audio', oga: 'audio', opus: 'audio',
-  m4a: 'audio', aac: 'audio', weba: 'audio', aiff: 'audio',
-  db: 'sqlite', sql: 'sqlite', sqlite3: 'sqlite', db3: 'sqlite', s3db: 'sqlite',
-  sl3: 'sqlite', gpkg: 'sqlite', mbtiles: 'sqlite',
-  parq: 'parquet', pqt: 'parquet',
-  dotenv: 'env',
-  pem: 'cert', crt: 'cert', cer: 'cert', der: 'cert', p7b: 'cert', csr: 'cert',
+  ...Object.fromEntries(Object.entries(globalThis.LINT_EXT).filter(([ext, tool]) => ext !== tool)),
+  logs: 'log', sql: 'sqlite', dotenv: 'env',
   x509: 'cert', ssl: 'cert', tls: 'cert', certificate: 'cert'
 };
 
@@ -212,15 +203,15 @@ async function notYet(format, env) {
   return shell(`No ${f} viewer yet`, `
     <span class="mark">${f.slice(0, 2).toUpperCase()}</span>
     <h1>There's no <code>${f}</code> viewer yet.</h1>
-    <p>Six formats are live today. If you want this one, say so — the count
+    <p>${TOOLS.length} tools are live today. If you want this one, say so — the count
        decides what gets built next.</p>
     <div class="row">
       <button class="btn primary" id="want" data-format="${f}">
         I want ${f} <span class="count" id="n">${count ? '· ' + count : ''}</span>
       </button>
-      <a class="btn" href="/">See the six</a>
+      <a class="btn" href="/">See the tools</a>
     </div>
-    <p class="said" id="said" hidden>Counted. ${count ? '' : ''}</p>
+    <p class="said" id="said" hidden></p>
     <script>
       const btn = document.getElementById('want');
       const n = document.getElementById('n');

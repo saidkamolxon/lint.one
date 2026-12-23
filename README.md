@@ -81,7 +81,9 @@ included, is at [lint.one/privacy](https://lint.one/privacy/).
 
 - **Entirely client-side.** Parsing, validation, formatting and conversion run
   in the page via `JSON.parse`, `DOMParser` and bundled zero-telemetry
-  libraries. There is no backend, no API, no database, no analytics.
+  libraries. No server ever sees a document, and there are no analytics. The
+  one API counts votes for formats that do not exist yet; it stores the
+  format and a one-way hash, nothing else.
 - **No third-party requests at all.** Fonts are self-hosted, so opening any
   tool makes zero outbound connections. The landing page counts its own
   cross-origin requests and shows you the number.
@@ -138,6 +140,7 @@ Every page shares one system in [`shared/`](shared/):
 | `app.css` | Every shared component |
 | `menu.css` | The menu component, shared with the landing page |
 | `app.js` | Tree rendering, search, editor, empty state, file I/O |
+| `ext.js` | Which tool reads which file extension, for the site, its worker and the extension |
 | `shell.js` | The toolbar/split/status frame, rendered identically everywhere |
 | `theme-boot.js` | Theme and contrast: read, saved, applied before first paint, and the menu |
 | `glyphs/` | One mark per format, used as a mask on the format's hue |

@@ -10,7 +10,7 @@
    loaded first, so the landing page and the tools share one copy. */
 var THEMES = LintTheme.THEMES;
 
-/* ---------- the ten tools, for the suite switcher, most used first ---------- */
+/* ---------- the tools, for the suite switcher, most used first ---------- */
 /* Paths on one domain rather than a subdomain each: a search engine pools a
    site's authority across its paths, but treats subdomains as separate sites
    and splits it. Relative hrefs also keep local development working. */
@@ -32,9 +32,12 @@ var SUITE = [
 /* ---------- small helpers ---------- */
 var $ = function (id) { return document.getElementById(id); };
 
+/* quotes too: the result also goes inside attributes (title="…"), where a
+   bare " in a cell or a URL would end the attribute and start another */
 function esc(s) {
   return String(s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function fmtBytes(n) {
@@ -537,7 +540,7 @@ function toolMenuHTML(id, label, items, fold) {
       if (it.sep) return '<div class="menu-sep"></div>';
       return '<button id="' + it.id + '" class="menu-item" role="menuitem"' +
         (it.key ? ' data-key="' + it.key + '"' : '') +
-        (it.title ? ' title="' + esc(it.title).replace(/"/g, '&quot;') + '"' : '') + '>' +
+        (it.title ? ' title="' + esc(it.title) + '"' : '') + '>' +
         esc(it.label) + '</button>';
     }).join('') +
     '</div>' +

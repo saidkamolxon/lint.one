@@ -41,7 +41,7 @@ opens files in the local site instead of lint.one, and is named
 | `pagemode.js` | settings and welcome | The raw-data-page chooser both pages show |
 | `pages.css` | settings and welcome | Their frame, rows, switches and the chooser |
 | `settings.js` | everywhere | Every setting's default, in one place |
-| `formats.js` | all of the above | Which tool reads what, the same table the landing page uses |
+| `formats.js` | all of the above | Which tool reads what, by the same table the landing page uses (`shared/ext.js`) |
 | `ui.css`, `ui-theme.js` | the extension's pages | The few pieces `shared/` doesn't have; lint.one's theme |
 
 ### What it does beyond opening files

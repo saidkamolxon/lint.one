@@ -22,7 +22,7 @@
    request carries the page's own cookies and a link behind a login works
    exactly as clicking it would. */
 
-importScripts('base.js', 'formats.js', 'settings.js', 'grab.js', 'fullscreen.js');
+importScripts('base.js', 'shared/ext.js', 'formats.js', 'settings.js', 'grab.js', 'fullscreen.js');
 
 var S = self.LintSettings;
 

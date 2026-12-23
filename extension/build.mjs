@@ -29,7 +29,7 @@ await cp(SRC, DIST, { recursive: true });
 
 /* only what the popup and panel use; theme.css finds fonts/ beside it,
    app.css imports menu.css, and the tiles ask for /shared/glyphs/ */
-const SHARED = ['theme.css', 'app.css', 'menu.css', 'glyph.svg', 'glyphs', 'fonts'];
+const SHARED = ['ext.js', 'theme.css', 'app.css', 'menu.css', 'glyph.svg', 'glyphs', 'fonts'];
 for (const f of SHARED) {
   await cp(join(root, 'shared', f), join(DIST, 'shared', f), { recursive: true });
 }

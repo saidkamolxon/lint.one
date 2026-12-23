@@ -2,7 +2,9 @@
    The first visit saves every file the site is made of; after that each page
    is answered from that copy, so the tools open with no connection at all.
    build.mjs fills in FILES and VERSION. A deploy changes VERSION, which makes
-   the browser install the new copy and drop the old one. */
+   the browser save the new copy; it takes over once no lint.one tab is open.
+   Taking over sooner would hand a page already open files from the next
+   version (a worker it has yet to start), and the two may not agree. */
 
 const VERSION = '__VERSION__';
 const FILES = __FILES__;
@@ -16,7 +18,7 @@ const LAZY = __LAZY__;
 const LAZY_CACHE = 'lint.lazy';
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));
 });
 
 self.addEventListener('activate', (e) => {
