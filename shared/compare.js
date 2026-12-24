@@ -615,8 +615,9 @@ function paintLines(keepShown) {
     /* a visible stretch, headed by where its changes sit: the path of the
        one, or the nearest place that holds them all */
     var start = i, seen = [];
-    while (i < n && shown[i]) {
-      if (lines[i].ci >= 0 && seen.indexOf(lines[i].ci) < 0) seen.push(lines[i].ci);
+    while (i < n && shown[i] && rows + i - start < ROW_CAP) {
+      /* changes are numbered in the order of their lines */
+      if (lines[i].ci >= 0 && seen[seen.length - 1] !== lines[i].ci) seen.push(lines[i].ci);
       i++;
     }
     if (seen.length && !flat) {   /* a flat line names its own key */
@@ -626,7 +627,7 @@ function paintLines(keepShown) {
     }
     html += stretchHtml(start, i);
     rows += i - start;
-    if (rows > ROW_CAP) { capped = true; break; }
+    if (rows >= ROW_CAP && i < n) { capped = true; break; }
   }
   if (capped) {
     html += '<div class="d-notice">Stopped at ' + LintApp.fmtNum(ROW_CAP) +

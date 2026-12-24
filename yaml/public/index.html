@@ -432,6 +432,7 @@ var offeredYaml = false;   // rewriting pasted JSON was offered for this documen
 var app = LintApp.init({
   id: 'yaml',
   tabs: true,
+  bigText: LintApp.BIG_TEXT,
   label: 'YAML',
   parse: function (text) {
     var res = parse(text);
