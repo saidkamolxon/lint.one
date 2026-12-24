@@ -294,8 +294,9 @@ function likeArg(filter) {
   return '%' + filter.replace(/[\\%_]/g, (c) => '\\' + c) + '%';
 }
 
-/* counting a filter on a big table is the slow part of paging, so a count
-   is kept until the view or the filter changes */
+/* counting a big table is the slow part of paging: the rows go first with
+   total null, the page asks for the count after, and it is kept until the
+   view or the filter changes */
 const countCache = new Map();
 
 function rows({ name, offset, limit, order, filter }) {
@@ -304,13 +305,7 @@ function rows({ name, offset, limit, order, filter }) {
   const w = where(cols, filter);
   const bind = filter ? [likeArg(filter)] : undefined;
 
-  const key = name + '\u0000' + (filter || '');
-  let total = countCache.get(key);
-  if (total === undefined) {
-    total = db.selectValue('SELECT count(*) FROM ' + q(name) + w, bind);
-    countCache.set(key, total);
-  }
-
+  const key = countKey(name, filter);
   const by = order && cols.some((c) => c.name === order.col)
     ? ' ORDER BY ' + q(order.col) + (order.dir < 0 ? ' DESC' : ' ASC')
     : '';
@@ -319,16 +314,27 @@ function rows({ name, offset, limit, order, filter }) {
     w + by + ' LIMIT ' + n + ' OFFSET ' + Math.max(0, offset | 0);
   const out = db.selectArrays(sql, bind);
 
+  /* a page that is not full is the last one, which counts the rest for free */
+  if (out.length < n && (out.length || !offset)) countCache.set(key, (offset | 0) + out.length);
+  const total = countCache.get(key);
+
   held.set('grid', { rows: out });
   return {
     columns: cols.map((c) => ({ name: c.name, type: c.type, pk: c.pk })),
     rows: out.map(light),
-    total: Number(total)
+    total: total === undefined ? null : Number(total)
   };
 }
 
-function count({ name }) {
-  return { n: Number(db.selectValue('SELECT count(*) FROM ' + q(name))) };
+function countKey(name, filter) { return name + '\u0000' + (filter || ''); }
+
+function count({ name, filter }) {
+  const key = countKey(name, filter);
+  if (!countCache.has(key)) {
+    countCache.set(key, db.selectValue('SELECT count(*) FROM ' + q(name) + (filter ? where(columnsOf(name), filter) : ''),
+      filter ? [likeArg(filter)] : undefined));
+  }
+  return { n: Number(countCache.get(key)) };
 }
 
 /* ---------- what crosses to the page ----------

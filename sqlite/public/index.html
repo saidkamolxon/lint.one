@@ -577,18 +577,28 @@ $('modeSeg').addEventListener('click', (e) => {
 async function loadRows() {
   const seq = ++viewSeq;
   $('grid').classList.add('stale');
+  /* a sort or a filter that reads a whole big table takes seconds */
+  const slow = setTimeout(() => { if (seq === viewSeq) $('pagerPos').textContent = 'Reading the table…'; }, 400);
   try {
     const d = await rpc('rows', { name: state.name, offset: state.offset, limit: PAGE,
                                   order: state.order, filter: state.filter });
     if (seq !== viewSeq) return;
     grid = { view: 'grid', columns: d.columns, rows: d.rows, offset: state.offset, total: d.total, more: false };
-    if (!state.filter && !counts.has(state.name) && kindOf(state.name) !== 'view') {
-      counts.set(state.name, d.total);
-      const ct = $('rail').querySelector(`[data-count="${CSS.escape(state.name)}"]`);
-      if (ct) ct.textContent = fmtNum(d.total);
-    }
+    clearTimeout(slow);
     renderGrid();
+    if (d.total === null) {
+      const { n } = await rpc('count', { name: state.name, filter: state.filter });
+      if (seq !== viewSeq || !grid || grid.view !== 'grid') return;
+      grid.total = n;
+      syncPager();
+    }
+    if (!state.filter && !counts.has(state.name) && kindOf(state.name) !== 'view') {
+      counts.set(state.name, grid.total);
+      const ct = $('rail').querySelector(`[data-count="${CSS.escape(state.name)}"]`);
+      if (ct) ct.textContent = fmtNum(grid.total);
+    }
   } catch (err) {
+    clearTimeout(slow);
     if (seq !== viewSeq || err.message === STOPPED) return;
     grid = null;
     $('grid').classList.remove('stale');
@@ -657,6 +667,12 @@ function cellClass(v, numericCol) {
 
 function syncPager() {
   if (!grid) { $('pagerPos').textContent = ''; return; }
+  if (grid.total === null) {   /* still being counted */
+    $('pagerPos').textContent = `${fmtNum(grid.offset + 1)}–${fmtNum(grid.offset + grid.rows.length)} of …`;
+    $('btnPrev').disabled = grid.offset === 0;
+    $('btnNext').disabled = grid.rows.length < PAGE;
+    return;
+  }
   const from = grid.total ? grid.offset + 1 : 0;
   const to = grid.offset + grid.rows.length;
   $('pagerPos').textContent = grid.total
@@ -669,7 +685,7 @@ function syncPager() {
 function turn(dir) {
   if (!grid || $('grid').hidden) return;
   const next = grid.offset + dir * PAGE;
-  if (next < 0 || next >= grid.total) return;
+  if (next < 0 || (grid.total === null ? dir > 0 && grid.rows.length < PAGE : next >= grid.total)) return;
   sel = null;
   if (grid.view === 'query') loadQueryPage(next);
   else { state.offset = next; loadRows(); }

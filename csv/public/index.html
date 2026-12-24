@@ -1069,6 +1069,7 @@ var SAMPLE = `endpoint,method,auth,p99_ms,rate_limit,burst,healthy
 
 var app = LintApp.init({
   id: 'csv',
+  bigText: LintApp.BIG_TEXT,
   label: 'CSV',
   parse: parse,
   stats: stats,

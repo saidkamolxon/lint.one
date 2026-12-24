@@ -2623,7 +2623,7 @@ function init(config) {
     if (note._of !== full) { note._of = full; note._lines = countLines(full, full.length); }
     note.textContent = (note._lines === 1 ? 'Showing part of the text' :
       'Showing lines ' + fmtNum(editor._line0 + 1) + '–' + fmtNum(editor._line0 + editor._lineCount) + ' of ' + fmtNum(note._lines)) +
-      '. Too large to edit here; the tree has all of it.';
+      '. Too large to edit here; the ' + (config.ownsPane ? 'table' : 'tree') + ' has all of it.';
   }
 
   /* keepPlace: the text changed under the same query, so the match stepped
