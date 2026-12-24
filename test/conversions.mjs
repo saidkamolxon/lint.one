@@ -98,4 +98,26 @@ assert.equal(enc(Buffer.concat([Buffer.from('имя;город'), Buffer.from([0
 assert.equal(enc(Buffer.from('\ufeffa', 'utf16le')), 'utf-16le');
 assert.equal(enc(Buffer.concat([Buffer.from('<?xml version="1.0" encoding="koi8-r"?><a>'), Buffer.from([0xc1])])), 'koi8-r');
 
+/* ---------- LOG: a span of time ---------- */
+const log = read('log/public/index.html');
+run(between(log, 'function parseQuery', '/* The filter works on events'));
+const within = (line, q) => { const p = call('parseQuery', q); return call('inTime', line, p.from, p.to); };
+const at = '2026-09-14T09:45:59.120Z INFO x';
+assert.equal(within(at, 'from:09:31 to:09:45'), true);
+assert.equal(within(at, 'from:9:46'), false);
+assert.equal(within(at, 'to:09:45:58'), false);
+assert.equal(within(at, 'from:2026-09-14T09:45 to:2026-09-14'), true);
+assert.equal(within(at, 'to:2026-09-13'), false);
+assert.equal(within('[10:00:00,5 WRN] y', 'from:10 to:10:00'), true);
+assert.equal(within('127.0.0.1 [10/Oct/2026:13:55:36 +0000] "GET"', 'from:13:55 to:13:56'), true);
+assert.equal(within('no time here', 'from:09:31'), null);
+assert.deepEqual(plain(call('parseQuery', 'boom from:nowhere -x')), { inc: ['boom', 'from:nowhere'], exc: ['x'], from: '', to: '' });
+
+/* ---------- HAR cut short ---------- */
+run(between(read('har/public/worker.js'), 'function salvage', 'async function open'));
+const har = JSON.stringify({ log: { version: '1.2', entries: [{ a: '}]\\"' }, { b: ['\\\\'] }, { c: 1 }] } });
+assert.equal(call('salvage', har.slice(0, har.indexOf('"c"'))).log.entries.length, 2);
+assert.equal(call('salvage', har.slice(0, 20)), null);
+assert.equal(call('salvage', 'nonsense'), null);
+
 console.log('conversions: all passed');

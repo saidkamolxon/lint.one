@@ -376,7 +376,8 @@ $('app').innerHTML = `
     <span class="row-break needs-file" aria-hidden="true"></span>
     <label class="filter-wrap needs-file">
       <input id="filter" type="text" spellcheck="false" autocomplete="off"
-             placeholder="Filter lines (use -word to hide)" aria-label="Filter lines">
+             placeholder="Filter lines (use -word to hide)" aria-label="Filter lines"
+             title="Words to find, -word to hide, from:09:31 to:09:45 for a span of time">
     </label>
     <span id="filterCount" class="needs-file"></span>
 
@@ -829,12 +830,32 @@ function enable(v) {
 function parseQuery(raw) {
   const inc = [];
   const exc = [];
+  let from = '', to = '';
   raw.split(/\s+/).forEach((t) => {
     if (!t) return;
+    /* from:09:31 to:09:45, or with a date: from:2026-09-14T09:31 */
+    const at = /^(from|to):((?:\d{4}-\d{2}-\d{2})?(?:(?:^|[T_]|(?<=:))\d{1,2}(?::\d{2}){0,2}(?:[.,]\d+)?)?)$/i.exec(t);
+    if (at && at[2]) {
+      const b = at[2].replace(/[T_]/i, ' ').replace(',', '.').replace(/(^| )(\d)(?=:|$)/, '$10$2');
+      if (at[1].toLowerCase() === 'from') from = b; else to = b;
+      return;
+    }
     if (t[0] === '-' && t.length > 1) exc.push(t.slice(1).toLowerCase());
     else inc.push(t.toLowerCase());
   });
-  return { inc, exc };
+  return { inc, exc, from, to };
+}
+
+/* An event's own time as "2026-09-14 09:31:07.120", or without the date when
+   its line has none. Bounds compare as text, each only as far as it was
+   given: to:09:45 takes in 09:45:59. */
+const STAMP_RE = /(?:(\d{4}-\d{2}-\d{2})[T ])?(?<!\d)(\d{2}:\d{2}:\d{2}(?:[.,]\d+)?)/;
+function inTime(line, from, to) {
+  const m = STAMP_RE.exec(line.length > 300 ? line.slice(0, 300) : line);
+  if (!m) return null;
+  const time = m[2].replace(',', '.'), full = (m[1] || '') + ' ' + time;
+  const of = (b) => (b[4] === '-' ? full : time).slice(0, b.length);
+  return (!from || of(from) >= from) && (!to || of(to) <= to);
 }
 
 /* The filter works on events, not lines: an event is its header line and
@@ -845,7 +866,7 @@ function parseQuery(raw) {
    say it. So a search and its exclusion always add up to the whole file. */
 function applyFilters() {
   if (!lines.length) return;
-  const { inc, exc } = parseQuery($('filter').value);
+  const { inc, exc, from, to } = parseQuery($('filter').value);
   query = inc.length === 1 ? inc[0] : '';
 
   const n = lines.length;
@@ -885,11 +906,15 @@ function applyFilters() {
      error. They stay visible only while every severity is on. */
   const allOn = on.error && on.warn && on.info && on.debug;
   const out = [];
-  let shown = 0, total = 0;
+  let shown = 0, total = 0, timely = !from;   /* an event with no time goes with the one before it */
   for (let i = 0; i < n; i++) {
     const p = parent[i];
     const head = p < 0 ? i : p;
-    if (p < 0) total++;
+    if (p < 0) {
+      total++;
+      if (from || to) { const t = inTime(lines[i], from, to); if (t !== null) timely = t; }
+    }
+    if ((from || to) && !timely) continue;
     const code = sev[head];
     if (!allOn && (!code || !on[SEVERITIES[code - 1]])) continue;
     if (text && !keepEvent[head]) continue;
@@ -904,7 +929,7 @@ function applyFilters() {
   $('spacer').style.height = (visible.length * ROW_H) + 'px';
   /* the count is for narrowing — by text or by severity, since hiding INFO
      is a filter too — never for folding, which only tucks lines away */
-  paintCount(text || !allOn, shown, total);
+  paintCount(text || from || to || !allOn, shown, total);
   draw();
 }
 

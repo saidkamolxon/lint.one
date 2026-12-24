@@ -30,13 +30,44 @@ self.onmessage = async (e) => {
 /* ==========================================================================
    Opening
    ========================================================================== */
+/* A file cut short (a stopped download, a full disk): the requests before the
+   cut are whole, so they are kept and the document is closed after the last
+   of them. null when nothing can be saved. */
+function salvage(text) {
+  const m = /"entries"\s*:\s*\[/.exec(text);
+  if (!m) return null;
+  let depth = 0, end = -1;
+  for (let i = m.index + m[0].length; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 34) {   /* a string: on to its closing quote */
+      for (;;) {
+        i = text.indexOf('"', i + 1);
+        if (i === -1) break;
+        let b = i - 1;
+        while (text.charCodeAt(b) === 92) b--;
+        if ((i - b) % 2) break;
+      }
+      if (i === -1) break;
+    } else if (c === 123 || c === 91) depth++;
+    else if (c === 125 || c === 93) {
+      if (--depth < 0) break;
+      if (!depth) end = i + 1;
+    }
+  }
+  if (end === -1) return null;
+  try { return JSON.parse(text.slice(0, end) + ']}}'); } catch (e) { return null; }
+}
+
 async function open(text) {
   har = null; entries = []; found = []; seen = new Set(); vids = new Map(); texts = null;
-  let doc;
+  let doc, cut = false;
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
   try {
-    doc = JSON.parse(text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text);
+    doc = JSON.parse(text);
   } catch (err) {
-    throw new Error('This is not a HAR file: it is not valid JSON (' + err.message + ')');
+    doc = salvage(text);
+    cut = !!doc;
+    if (!doc) throw new Error('This is not a HAR file: it is not valid JSON (' + err.message + ')');
   }
   if (!doc || typeof doc !== 'object' || !doc.log || !Array.isArray(doc.log.entries)) {
     throw new Error('This is JSON, but not a HAR file: it has no log.entries');
@@ -69,6 +100,7 @@ async function open(text) {
        numbers them, so the same token met in many requests is one secret */
     secrets: found.map(({ i, kind, where, name, value }) => ({ i, kind, where, name, value, v: vid(value), preview: mask(value) })),
     file: {
+      cut,
       version: doc.log.version || '',
       creator: [creator.name, creator.version].filter(Boolean).join(' '),
       browser: [browser.name, browser.version].filter(Boolean).join(' '),

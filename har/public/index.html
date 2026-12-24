@@ -652,9 +652,10 @@ function show(d, name, size) {
   paintFindings();
   paintTypes();
   sort = { key: 'start', dir: 1 };
-  $('btnToJson').hidden = size > 20 * 1048576;
+  $('btnToJson').hidden = size > 20 * 1048576 || d.file.cut;   /* that opens the file itself, which is not JSON when cut */
   applyFilters();
   if (!n) LintApp.toast('This HAR file has no requests in it');
+  else if (d.file.cut) LintApp.toast('This file was cut short: the ' + (n === 1 ? 'one whole request' : fmtNum(n) + ' whole requests') + ' in it are shown');
 }
 
 function decodeSafe(s) { try { return decodeURIComponent(s); } catch (e) { return s; } }
