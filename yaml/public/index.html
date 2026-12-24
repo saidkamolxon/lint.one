@@ -64,6 +64,7 @@ window.LINT_CONFIG = {
 <script src="/shared/theme-boot.js"></script>
 <script src="/shared/shell.js"></script>
 <script src="/shared/app.js"></script>
+<script src="/shared/json.js"></script>
 <script src="/shared/compare.js"></script>
 <script>
 (function () {
@@ -169,9 +170,63 @@ function highlightScalar(v) {
    Multi-document YAML is common (Kubernetes manifests), so load every
    document and present a list when there is more than one.
    ========================================================================== */
+var Exact = LintJSON.Exact;
+
+/* js-yaml's own number tags, but a number a double would round (a 20-digit
+   id) stays an Exact, as it does in the JSON tool */
+function exactly(tag, plain) {
+  return Object.assign({}, tag, {
+    resolve: function (raw) {
+      var v = tag.resolve.apply(tag, arguments);
+      if (typeof v !== 'number' || raw.length < 16) return v;
+      var m = plain.exec(raw);
+      return m ? LintJSON.exact((m[1] === '-' ? '-' : '') + m[2]) : v;
+    },
+    identify: function (v) { return v instanceof Exact ? plain.test(v.raw) : tag.identify(v); },
+    represent: function (v) { return v instanceof Exact ? v.raw : tag.represent.apply(tag, arguments); }
+  });
+}
+/* A program's own tags (!Ref, !reference, !vault) are read, not refused:
+   the value sits under its tag, {"!vault": "…"}. CloudFormation's short
+   tags become the long form AWS defines for them, which is what its JSON
+   templates use. */
+var CFN = /^!(Ref|Condition|GetAtt|Sub|Join|Select|Split|FindInMap|ImportValue|If|Equals|And|Or|Not|Base64|Cidr|GetAZs|Transform|Length|ToJsonString)$/;
+function tagged(tag, v) {
+  var m = CFN.exec(tag), key = !m ? tag : m[1] === 'Ref' || m[1] === 'Condition' ? m[1] : 'Fn::' + m[1];
+  if (key === 'Fn::GetAtt' && typeof v === 'string' && v.indexOf('.') > 0) v = [v.slice(0, v.indexOf('.')), v.slice(v.indexOf('.') + 1)];
+  var o = {};
+  o[key] = v;
+  return o;
+}
+function localTags() {
+  var map = jsyaml.mapTag, never = function () { return false; };
+  var done = function (c) { return tagged(c.tag, c.v); };
+  return [
+    jsyaml.defineScalarTag('!', { matchByTagPrefix: true, identify: never,
+      resolve: function (raw, plain, tag) { return tagged(tag, raw); } }),
+    jsyaml.defineSequenceTag('!', { matchByTagPrefix: true, identify: never, finalize: done,
+      create: function (tag) { return { tag: tag, v: [] }; },
+      addItem: function (c, item) { c.v.push(item); } }),
+    jsyaml.defineMappingTag('!', { matchByTagPrefix: true, identify: never, finalize: done,
+      create: function (tag) { return { tag: tag, v: {} }; },
+      addPair: function (c, k, v) { return map.addPair(c.v, k, v); },
+      has: function (c, k) { return map.has(c.v, k); },
+      keys: function (c) { return map.keys(c.v); },
+      get: function (c, k) { return map.get(c.v, k); } })
+  ];
+}
+/* "<<: *base" is YAML 1.1, but Compose, GitLab and most others read it */
+var SCHEMA = jsyaml.CORE_SCHEMA.withTags(
+  localTags(),
+  jsyaml.mergeTag,
+  exactly(jsyaml.intCoreTag, /^([-+]?)0*(\d+)$/),
+  exactly(jsyaml.floatCoreTag, /^([-+]?)0*(\d+(?:\.\d+(?:[eE][-+]?\d+)?|[eE][-+]?\d+))$/));
+var READ = { schema: SCHEMA };
+var WRITE = { schema: SCHEMA, indent: 2, lineWidth: -1, noRefs: true };
+
 function parse(text) {
   try {
-    var docs = jsyaml.loadAll(text);
+    var docs = jsyaml.loadAll(text, READ);
     var value = docs.length === 1 ? docs[0] : docs;
     return { ok: true, value: value, multi: docs.length > 1, count: docs.length };
   } catch (e) {
@@ -189,12 +244,13 @@ function parse(text) {
 function typeOf(v) {
   if (v === null || v === undefined) return 'null';
   if (v instanceof Date) return 'date';
+  if (v instanceof Exact) return 'number';
   if (Array.isArray(v)) return 'array';
   return typeof v;
 }
 
 function sizeOf(v) {
-  if (!v || typeof v !== 'object' || v instanceof Date) return 0;
+  if (!v || typeof v !== 'object' || v instanceof Date || v instanceof Exact) return 0;
   return Array.isArray(v) ? v.length : Object.keys(v).length;
 }
 
@@ -203,7 +259,7 @@ function stats(value) {
   (function walk(v, d) {
     nodes++;
     if (d > depth) depth = d;
-    if (v && typeof v === 'object' && !(v instanceof Date)) {
+    if (v && typeof v === 'object' && !(v instanceof Date) && !(v instanceof Exact)) {
       if (Array.isArray(v)) for (var i = 0; i < v.length; i++) walk(v[i], d + 1);
       else for (var k in v) walk(v[k], d + 1);
     }
@@ -240,7 +296,7 @@ var adapter = {
 
   children: function (e) {
     var v = e.value;
-    if (!v || typeof v !== 'object' || v instanceof Date) return [];
+    if (!v || typeof v !== 'object' || v instanceof Date || v instanceof Exact) return [];
     var out = [];
     if (Array.isArray(v)) {
       for (var i = 0; i < v.length; i++) {
@@ -335,7 +391,7 @@ var adapter = {
           var t = typeOf(e.value);
           if (t === 'date') return e.value.toISOString();
           if (t !== 'object' && t !== 'array') return String(e.value);
-          try { return jsyaml.dump(e.value, { indent: 2, lineWidth: -1, noRefs: true }); }
+          try { return jsyaml.dump(e.value, WRITE); }
           catch (err) { return String(e.value); }
         } },
       { label: 'json', title: 'Copy as JSON', toastLabel: 'JSON',
@@ -350,7 +406,7 @@ var adapter = {
     var t = typeOf(e.value);
     if (!e.path.length || (t !== 'object' && t !== 'array')) return null;
     var text;
-    try { text = jsyaml.dump(e.value, { indent: 2, lineWidth: -1, noRefs: true }); }
+    try { text = jsyaml.dump(e.value, WRITE); }
     catch (err) { return null; }
     return { title: 'Open in new YAML tab', tool: 'yaml', name: LintApp.pathName(e.path) + '.yaml', text: text };
   }
@@ -476,23 +532,49 @@ var app = LintApp.init({
    a date becomes its ISO text, and two different dates differ. */
 var cmp = LintCompare.mount({
   app: app, parse: parse, label: 'YAML',
-  toValue: function (res) { return JSON.parse(JSON.stringify(res.value === undefined ? null : res.value)); }
+  toValue: function (res) { return LintJSON.parse(JSON.stringify(res.value === undefined ? null : res.value)); }
 });
+
+/* Format moves lines, never rewrites them: comments, quotes, anchors and
+   0644 stay as typed. js-yaml keeps only the values, so this is another
+   library, fetched the first time it is needed. The failsafe schema is what
+   stops it from reading (and then rewriting) numbers. */
+var formatter;
+function loadFormatter() {
+  return formatter = formatter || new Promise(function (done, fail) {
+    var s = document.createElement('script');
+    s.src = 'vendor/yaml-2.9.1.min.js';
+    s.onload = done;
+    s.onerror = function () { formatter = null; s.remove(); fail(new Error('the formatter did not load')); };
+    document.head.appendChild(s);
+  });
+}
+function formatYaml(text) {
+  var docs = YAMLDoc.parseAllDocuments(text, { schema: 'failsafe' });
+  if (!docs.length) return text;   /* nothing but comments */
+  return docs.map(function (d) {
+    if (d.errors.length) throw new Error(d.errors[0].message.split('\n')[0]);
+    return d.toString({ lineWidth: 0, flowCollectionPadding: false });
+  }).join('');
+}
 
 document.getElementById('btnFormat').addEventListener('click', function () {
   var text = app.editor.getValue();
   var res = parse(text);
   if (!res.ok) { app.run(); LintApp.toast('Fix the YAML before formatting'); return; }
-  try {
-    var opts = { indent: 2, lineWidth: -1, noRefs: true };
-    var out = res.multi
-      ? jsyaml.loadAll(text).map(function (d) { return jsyaml.dump(d, opts); }).join('---\n')
-      : jsyaml.dump(res.value, opts);
-    app.editor.setValue(out);
-    LintApp.toast('Formatted');
-  } catch (e) {
+  loadFormatter().then(function () {
+    if (app.editor.getValue() !== text) return;   /* edited while it loaded */
+    app.busy('Working on it…', function () {
+      try {
+        app.editor.setValue(formatYaml(text));
+        LintApp.toast('Formatted');
+      } catch (e) {
+        LintApp.toast('Could not format: ' + e.message);
+      }
+    });
+  }, function (e) {
     LintApp.toast('Could not format: ' + e.message);
-  }
+  });
 });
 
 document.getElementById('btnToJson').addEventListener('click', function () {
@@ -505,8 +587,7 @@ document.getElementById('btnToYaml').addEventListener('click', function () {
   var raw = app.editor.getValue().trim();
   if (!raw) return;
   try {
-    var value = JSON.parse(raw);
-    app.editor.setValue(jsyaml.dump(value, { indent: 2, lineWidth: -1, noRefs: true }));
+    app.editor.setValue(jsyaml.dump(LintJSON.parse(raw), WRITE));
     LintApp.toast('Converted from JSON');
   } catch (e) {
     LintApp.toast('The editor does not hold valid JSON');

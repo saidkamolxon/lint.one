@@ -54,6 +54,9 @@ function message(err) {
   if (/Out of Memory Error/i.test(m)) {
     return 'DuckDB ran out of its 1 GB of memory for this query. A LIMIT, fewer columns or a narrower WHERE usually fixes it.';
   }
+  if (!isTable && /^Invalid Error|TProtocolException|Snappy|ZSTD Decompression|Corrupt/i.test(m)) {
+    return 'This part of the file is damaged and cannot be read (' + m.replace(/^[A-Za-z ]*Error:\s*/, '').split('\n')[0] + ').';
+  }
   return m.replace(/\n\nPlease try installing[\s\S]*$/, '').replace(/\n\nAlternatively, consider[\s\S]*$/, '');
 }
 
@@ -171,17 +174,43 @@ async function openCSV(file) {
   try { conn.query('SELECT 1 FROM data_raw LIMIT 0'); } catch (e) { inMemory = false; }
   if (!inMemory) conn.query('CREATE VIEW data_raw AS SELECT * FROM ' + source(extra));
 
-  let delim = null, detected = true;
+  let delim = null, detected = true, sniffed = false;
   try {
     const s = conn.query("SELECT Delimiter AS d, HasHeader AS h FROM sniff_csv('data.csv', sample_size = 102400)");
     delim = s.get(0).d;
     detected = !!s.get(0).h;
+    sniffed = true;
   } catch (e) { /* the read worked; this is only for the status line */ }
+  if (typed && sniffed) {
+    const codes = codeColumns(source(`, all_varchar = true, header = ${detected}`));
+    if (codes.length) {
+      const drop = inMemory ? 'TABLE' : 'VIEW';
+      extra = `, header = ${detected}, types = {${codes.map((n) => str(n) + ": 'VARCHAR'").join(', ')}}`;
+      conn.query(`DROP ${drop} data_raw`);
+      conn.query(`CREATE ${drop} data_raw AS SELECT * FROM ` + source(extra));
+    }
+  }
   csv = {
     names: conn.query('SELECT * FROM data_raw LIMIT 0').schema.fields.map((f) => f.name),
     detected, on: detected, table: inMemory, namesRow: null, base: 0, rows: 0
   };
   return { engine: ENGINE, delim, typed, inMemory, ...setHeader({ on: detected }) };
+}
+
+/* The columns DuckDB took for numbers whose digits are a code: a zip 00501
+   would lose its zeros, a 20-digit id its last digits. Only the text shows
+   it, so the numeric columns are read once more as text, the whole file:
+   the one zip with a zero may be far down. */
+const str = (s) => "'" + s.replace(/'/g, "''") + "'";
+function codeColumns(asText) {
+  const cols = conn.query('DESCRIBE data_raw').toArray()
+    .filter((c) => /^(BIGINT|DOUBLE)$/.test(c.column_type));
+  if (!cols.length) return [];
+  const row = conn.query('SELECT ' + cols.map((c, i) => {
+    const long = c.column_type === 'DOUBLE' ? '|[0-9]{16,}$' : '';
+    return `bool_or(regexp_matches("${c.column_name.replace(/"/g, '""')}", '^\\s*-?(0[0-9]+$${long})')) AS c${i}`;
+  }).join(', ') + ' FROM ' + asText).get(0);
+  return cols.filter((c, i) => row['c' + i]).map((c) => c.column_name);
 }
 
 /* A, B, … Z, AA: a column's name when the file gives it none */

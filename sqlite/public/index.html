@@ -72,7 +72,7 @@
   font-size: var(--fs-base); color: var(--ink);
 }
 .rail-item:hover { background: var(--row-hover); }
-.rail-item[aria-current="true"] { background: var(--hue-wash); color: var(--hue); font-weight: 600; }
+.rail-item[aria-current="true"] { background: var(--hue-wash); color: var(--gutter-cur); font-weight: 600; }
 .rail-item .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rail-item .ct {
   flex: none; font-family: var(--mono); font-size: var(--fs-small);
@@ -87,7 +87,7 @@
   display: block; font-family: var(--mono); font-size: calc(var(--code-size, var(--fs-base)) * 0.78);
   font-weight: 400; color: var(--faint);
 }
-.grid-table thead th .key { color: var(--hue); font-weight: 600; }
+.grid-table thead th .key { color: var(--gutter-cur); font-weight: 600; }
 #queryMsg.err { color: var(--bad); font-weight: 500; white-space: normal; }
 .schema-sec { max-width: 980px; margin: 0 0 var(--s5); }
 .schema-sec pre {
@@ -105,8 +105,8 @@
   border-radius: var(--radius-sm); font-family: var(--ui); font-size: var(--fs-micro);
   background: var(--sunken); color: var(--muted); border: var(--hairline) solid var(--line);
 }
-.cols td .flag.pk { background: var(--hue-wash); color: var(--hue); border-color: transparent; font-weight: 600; }
-.sql-kw { color: var(--hue); font-weight: 600; }
+.cols td .flag.pk { background: var(--hue-wash); color: var(--gutter-cur); border-color: transparent; font-weight: 600; }
+.sql-kw { color: var(--gutter-cur); font-weight: 600; }
 .sql-str { color: var(--t-str); }
 .sql-num { color: var(--t-num); }
 .sql-cmt { color: var(--faint); font-style: italic; }
@@ -577,18 +577,28 @@ $('modeSeg').addEventListener('click', (e) => {
 async function loadRows() {
   const seq = ++viewSeq;
   $('grid').classList.add('stale');
+  /* a sort or a filter that reads a whole big table takes seconds */
+  const slow = setTimeout(() => { if (seq === viewSeq) $('pagerPos').textContent = 'Reading the table…'; }, 400);
   try {
     const d = await rpc('rows', { name: state.name, offset: state.offset, limit: PAGE,
                                   order: state.order, filter: state.filter });
     if (seq !== viewSeq) return;
     grid = { view: 'grid', columns: d.columns, rows: d.rows, offset: state.offset, total: d.total, more: false };
-    if (!state.filter && !counts.has(state.name) && kindOf(state.name) !== 'view') {
-      counts.set(state.name, d.total);
-      const ct = $('rail').querySelector(`[data-count="${CSS.escape(state.name)}"]`);
-      if (ct) ct.textContent = fmtNum(d.total);
-    }
+    clearTimeout(slow);
     renderGrid();
+    if (d.total === null) {
+      const { n } = await rpc('count', { name: state.name, filter: state.filter });
+      if (seq !== viewSeq || !grid || grid.view !== 'grid') return;
+      grid.total = n;
+      syncPager();
+    }
+    if (!state.filter && !counts.has(state.name) && kindOf(state.name) !== 'view') {
+      counts.set(state.name, grid.total);
+      const ct = $('rail').querySelector(`[data-count="${CSS.escape(state.name)}"]`);
+      if (ct) ct.textContent = fmtNum(grid.total);
+    }
   } catch (err) {
+    clearTimeout(slow);
     if (seq !== viewSeq || err.message === STOPPED) return;
     grid = null;
     $('grid').classList.remove('stale');
@@ -657,6 +667,12 @@ function cellClass(v, numericCol) {
 
 function syncPager() {
   if (!grid) { $('pagerPos').textContent = ''; return; }
+  if (grid.total === null) {   /* still being counted */
+    $('pagerPos').textContent = `${fmtNum(grid.offset + 1)}–${fmtNum(grid.offset + grid.rows.length)} of …`;
+    $('btnPrev').disabled = grid.offset === 0;
+    $('btnNext').disabled = grid.rows.length < PAGE;
+    return;
+  }
   const from = grid.total ? grid.offset + 1 : 0;
   const to = grid.offset + grid.rows.length;
   $('pagerPos').textContent = grid.total
@@ -669,7 +685,7 @@ function syncPager() {
 function turn(dir) {
   if (!grid || $('grid').hidden) return;
   const next = grid.offset + dir * PAGE;
-  if (next < 0 || next >= grid.total) return;
+  if (next < 0 || (grid.total === null ? dir > 0 && grid.rows.length < PAGE : next >= grid.total)) return;
   sel = null;
   if (grid.view === 'query') loadQueryPage(next);
   else { state.offset = next; loadRows(); }

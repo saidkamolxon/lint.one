@@ -97,7 +97,7 @@
   flex: none; width: 16px; text-align: center;
   color: var(--faint); cursor: pointer; user-select: none;
 }
-.fold:hover { color: var(--hue); }
+.fold:hover { color: var(--gutter-cur); }
 .fold.none { visibility: hidden; cursor: default; }
 
 .body { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -185,7 +185,7 @@ mark { background: var(--mark); color: var(--mark-ink); border-radius: 2px; }
 
 /* the event open in the side panel */
 .row.selected { background: color-mix(in srgb, var(--hue) 10%, transparent); }
-.row.selected .ln { color: var(--hue); }
+.row.selected .ln { color: var(--gutter-cur); }
 
 /* ---------- one event, in full ----------
    A long line is unreadable in a row and unwieldy wrapped among its
@@ -240,7 +240,7 @@ mark { background: var(--mark); color: var(--mark-ink); border-radius: 2px; }
   font-weight: 500;
   padding: 2px var(--s2); border-radius: var(--radius);
 }
-.detail-label button:hover { color: var(--hue); background: var(--hue-wash); }
+.detail-label button:hover { color: var(--gutter-cur); background: var(--hue-wash); }
 .detail-json {
   background: var(--sunken);
   border: var(--hairline) solid var(--line);
@@ -344,7 +344,7 @@ window.LINT_CONFIG = {
   label: 'log',
   hue: '#0369A1',
   hueInk: '#FFFFFF',
-  accept: '.log,.txt,.out,.err,.jsonl,.ndjson,text/plain'
+  accept: '.log,.txt,.out,.err,.jsonl,.ndjson,.gz,text/plain,application/gzip'
 };
 </script>
 <script src="/shared/theme-boot.js"></script>
@@ -376,7 +376,8 @@ $('app').innerHTML = `
     <span class="row-break needs-file" aria-hidden="true"></span>
     <label class="filter-wrap needs-file">
       <input id="filter" type="text" spellcheck="false" autocomplete="off"
-             placeholder="Filter lines (use -word to hide)" aria-label="Filter lines">
+             placeholder="Filter lines (use -word to hide)" aria-label="Filter lines"
+             title="Words to find, -word to hide, from:09:31 to:09:45 for a span of time">
     </label>
     <span id="filterCount" class="needs-file"></span>
 
@@ -543,7 +544,7 @@ function jsonLevel(line) {
   for (const k of JSON_LEVEL_KEYS) {
     const i = line.indexOf('"' + k + '"');
     if (i === -1) continue;
-    const m = /^\s*:\s*"?([A-Za-z]+)"?/.exec(line.slice(i + k.length + 2));
+    const m = /^\s*:\s*"?([A-Za-z]+|\d+)"?/.exec(line.slice(i + k.length + 2));
     if (!m) continue;
     const v = m[1].toLowerCase();
     if (/^(fatal|critical|error|err|panic)/.test(v)) return 'error';
@@ -670,6 +671,13 @@ let selected = -1;       // the event open in the side panel
    Read in chunks so a gigabyte never becomes one giant string, and so the
    progress bar means something.
    ========================================================================== */
+/* a line without its \r and its terminal colours */
+const ANSI_RE = /\x1b(?:\[[0-?]*[ -\/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))/g;
+function plain(line) {
+  if (line.endsWith('\r')) line = line.slice(0, -1);
+  return line.indexOf('\x1b') === -1 ? line : line.replace(ANSI_RE, '');
+}
+
 async function openFile(file) {
   if (!file) return;
   reset();
@@ -678,21 +686,37 @@ async function openFile(file) {
   $('progress').style.width = '2%';
 
   try {
-    const stream = file.stream().pipeThrough(new TextDecoderStream());
+    /* a rotated log (.gz) is unpacked as it is read */
+    const magic = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+    const gz = magic[0] === 0x1F && magic[1] === 0x8B;
+    const bytes = () => gz ? file.stream().pipeThrough(new DecompressionStream('gzip')) : file.stream();
+    const first = bytes().getReader();
+    /* ponytail: judged by the first chunk; a code page that only shows further down reads as UTF-8 */
+    const encoding = LintApp.encodingOf((await first.read()).value || new Uint8Array(0));
+    first.cancel().catch(() => {});
+    const stream = bytes().pipeThrough(new TextDecoderStream(encoding));
     const reader = stream.getReader();
+    let cut = false;
     let carry = '';
     let read = 0;
     let lastYield = performance.now();
 
     for (;;) {
-      const { done, value } = await reader.read();
+      let got;
+      try { got = await reader.read(); } catch (e) {
+        /* a damaged or joined .gz: what came before it is still a log */
+        if (!gz || !lines.length) throw e;
+        cut = true;
+        break;
+      }
+      const { done, value } = got;
       if (done) break;
       read += value.length;
       const text = carry + value;
       const parts = text.split('\n');
       carry = parts.pop();
       for (let i = 0; i < parts.length; i++) {
-        lines.push(parts[i].endsWith('\r') ? parts[i].slice(0, -1) : parts[i]);
+        lines.push(plain(parts[i]));
       }
       /* Yield on a time budget, not per chunk: a stream delivers thousands of
          chunks and awaiting a timer on each one costs a frame apiece, which
@@ -704,7 +728,7 @@ async function openFile(file) {
         await new Promise((r) => setTimeout(r, 0));
       }
     }
-    if (carry) lines.push(carry);
+    if (carry) lines.push(plain(carry));
 
     await index();
     $('progress').style.width = '100%';
@@ -718,6 +742,8 @@ async function openFile(file) {
     drawDensity();
     $('viewport').scrollTop = 0;
     offerJson(file);
+    if (cut) LintApp.toast('This .gz is damaged or made of several parts: the lines up to there are shown');
+    else if (encoding !== 'utf-8') LintApp.toast('Read as ' + encoding);
   } catch (e) {
     $('progress').style.width = '0';
     setStatus('err', 'Could not read that file');
@@ -734,7 +760,7 @@ function offerJson(file) {
   if (LintApp.jsonlKind(lines.slice(0, 60).join('\n')) !== 'data') return;
   LintApp.toast('These look like data records, not a log', {
     label: 'Open in JSON viewer', href: '/json/',
-    onFollow: () => file.text().then((t) => LintApp.openIn(t, file.name, 'json'))
+    onFollow: () => LintApp.openIn(lines.join('\n'), file.name.replace(/\.gz$/i, ''), 'json')
   });
 }
 
@@ -804,12 +830,32 @@ function enable(v) {
 function parseQuery(raw) {
   const inc = [];
   const exc = [];
+  let from = '', to = '';
   raw.split(/\s+/).forEach((t) => {
     if (!t) return;
+    /* from:09:31 to:09:45, or with a date: from:2026-09-14T09:31 */
+    const at = /^(from|to):((?:\d{4}-\d{2}-\d{2})?(?:(?:^|[T_]|(?<=:))\d{1,2}(?::\d{2}){0,2}(?:[.,]\d+)?)?)$/i.exec(t);
+    if (at && at[2]) {
+      const b = at[2].replace(/[T_]/i, ' ').replace(',', '.').replace(/(^| )(\d)(?=:|$)/, '$10$2');
+      if (at[1].toLowerCase() === 'from') from = b; else to = b;
+      return;
+    }
     if (t[0] === '-' && t.length > 1) exc.push(t.slice(1).toLowerCase());
     else inc.push(t.toLowerCase());
   });
-  return { inc, exc };
+  return { inc, exc, from, to };
+}
+
+/* An event's own time as "2026-09-14 09:31:07.120", or without the date when
+   its line has none. Bounds compare as text, each only as far as it was
+   given: to:09:45 takes in 09:45:59. */
+const STAMP_RE = /(?:(\d{4}-\d{2}-\d{2})[T ])?(?<!\d)(\d{2}:\d{2}:\d{2}(?:[.,]\d+)?)/;
+function inTime(line, from, to) {
+  const m = STAMP_RE.exec(line.length > 300 ? line.slice(0, 300) : line);
+  if (!m) return null;
+  const time = m[2].replace(',', '.'), full = (m[1] || '') + ' ' + time;
+  const of = (b) => (b[4] === '-' ? full : time).slice(0, b.length);
+  return (!from || of(from) >= from) && (!to || of(to) <= to);
 }
 
 /* The filter works on events, not lines: an event is its header line and
@@ -820,7 +866,7 @@ function parseQuery(raw) {
    say it. So a search and its exclusion always add up to the whole file. */
 function applyFilters() {
   if (!lines.length) return;
-  const { inc, exc } = parseQuery($('filter').value);
+  const { inc, exc, from, to } = parseQuery($('filter').value);
   query = inc.length === 1 ? inc[0] : '';
 
   const n = lines.length;
@@ -860,11 +906,15 @@ function applyFilters() {
      error. They stay visible only while every severity is on. */
   const allOn = on.error && on.warn && on.info && on.debug;
   const out = [];
-  let shown = 0, total = 0;
+  let shown = 0, total = 0, timely = !from;   /* an event with no time goes with the one before it */
   for (let i = 0; i < n; i++) {
     const p = parent[i];
     const head = p < 0 ? i : p;
-    if (p < 0) total++;
+    if (p < 0) {
+      total++;
+      if (from || to) { const t = inTime(lines[i], from, to); if (t !== null) timely = t; }
+    }
+    if ((from || to) && !timely) continue;
     const code = sev[head];
     if (!allOn && (!code || !on[SEVERITIES[code - 1]])) continue;
     if (text && !keepEvent[head]) continue;
@@ -879,7 +929,7 @@ function applyFilters() {
   $('spacer').style.height = (visible.length * ROW_H) + 'px';
   /* the count is for narrowing — by text or by severity, since hiding INFO
      is a filter too — never for folding, which only tucks lines away */
-  paintCount(text || !allOn, shown, total);
+  paintCount(text || from || to || !allOn, shown, total);
   draw();
 }
 

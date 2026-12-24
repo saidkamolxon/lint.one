@@ -26,7 +26,8 @@ var actions = (c.actions || []).map(function (a) {
     (hide ? ' data-hide="' + hide + '"' : '') +
     (a.key ? ' data-key="' + a.key + '"' : '') +
     ' title="' + a.title + '">' +
-    a.label + '</button>';
+    /* phone: a shorter name where the full one would push the menu to a second row */
+    (a.phone ? '<span class="hide-sm">' + a.label + '</span><span class="only-sm">' + a.phone + '</span>' : a.label) + '</button>';
 }).join('');
 
 document.getElementById('app').innerHTML =
@@ -99,10 +100,13 @@ document.getElementById('app').innerHTML =
       '</div>' +
     '</div>' +
     '<p id="partNote" role="status" hidden></p>' +
-    '<button id="errorBar" type="button" title="Jump to the problem">' +
-      '<span class="emsg" id="errorMsg"></span>' +
-      '<span class="loc" id="errorLoc"></span>' +
-    '</button>' +
+    '<div class="error-row">' +
+      '<button id="errorBar" type="button" title="Jump to the problem">' +
+        '<span class="emsg" id="errorMsg"></span>' +
+        '<span class="loc" id="errorLoc"></span>' +
+      '</button>' +
+      '<button id="errorFix" type="button" class="bordered" hidden>Fix</button>' +
+    '</div>' +
   '</section>' +
 
   /* the text folded away leaves this rail on the left edge to bring it back */

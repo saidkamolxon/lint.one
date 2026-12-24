@@ -54,7 +54,7 @@
   cursor: pointer; user-select: none;
 }
 .csv-table thead th:hover { background: var(--row-hover); }
-.csv-table thead th .sort { color: var(--hue); margin-left: var(--s1); font-size: calc(var(--code-size, var(--fs-base)) * 0.75); }
+.csv-table thead th .sort { color: var(--gutter-cur); margin-left: var(--s1); font-size: calc(var(--code-size, var(--fs-base)) * 0.75); }
 .csv-table thead th .coltype {
   display: block; font-family: var(--mono); font-size: calc(var(--code-size, var(--fs-base)) * 0.78);
   font-weight: 400; color: var(--faint); letter-spacing: 0;
@@ -364,12 +364,20 @@ function isNumeric(s) {
   return s !== '' && /^-?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(s.trim());
 }
 
+/* digits that are a code, not an amount: a zip 00501, a 20-digit id. As a
+   number they would lose the zeros or the last digits. */
+function isCode(s) {
+  s = s.trim();
+  return /^-?0\d+$/.test(s) || (/^-?\d{16,}$/.test(s) && !Number.isSafeInteger(Number(s)));
+}
+
 function columnType(rows, idx, from) {
   var seen = 0, nums = 0;
   for (var r = from; r < rows.length && seen < 80; r++) {
     var v = (rows[r][idx] || '').trim();
     if (!v) continue;
     seen++;
+    if (isCode(v)) return 'text';
     if (isNumeric(v)) nums++;
   }
   if (!seen) return 'empty';
@@ -1061,6 +1069,7 @@ var SAMPLE = `endpoint,method,auth,p99_ms,rate_limit,burst,healthy
 
 var app = LintApp.init({
   id: 'csv',
+  bigText: LintApp.BIG_TEXT,
   label: 'CSV',
   parse: parse,
   stats: stats,
@@ -1154,26 +1163,37 @@ document.getElementById('btnFormat').addEventListener('click', function () {
   LintApp.toast('Quotes fixed');
 });
 
+/* rows under a header to objects, losing nothing: a second "id" column is
+   "id_2", cells past the header get the letter the table shows, and a
+   column holding a code anywhere stays text in every row */
+function toRecords(rows) {
+  var width = 0, names = [], used = new Set(rows[0]);
+  rows.forEach(function (r) { width = Math.max(width, r.length); });
+  for (var i = 0; i < width; i++) {
+    var base = rows[0][i] || colName(i), name = base;
+    var taken = names.indexOf(base) !== -1 || (!rows[0][i] && used.has(base));
+    for (var n = 2; taken; n++) { name = base + '_' + n; taken = used.has(name); }
+    used.add(name);
+    names.push(name);
+  }
+  var body = rows.slice(1);
+  var text = names.map(function (_, c) {
+    return body.some(function (r) { return r[c] !== undefined && isCode(r[c]); });
+  });
+  return body.map(function (r) {
+    return Object.fromEntries(names.map(function (name, c) {
+      var v = r[c] === undefined ? null : r[c];
+      return [name, v !== null && !text[c] && isNumeric(v) ? parseFloat(v) : v];
+    }));
+  });
+}
+
 document.getElementById('btnToJson').addEventListener('click', function () {
   if (big) { bigToJson(); return; }
   var res = parse(app.editor.getValue());
   if (!res.ok) { app.run(); LintApp.toast('Fix the CSV before converting'); return; }
   var rows = res.value.rows;
-  var out;
-  if (hasHeader && rows.length > 1) {
-    var head = rows[0];
-    out = rows.slice(1).map(function (r) {
-      var o = {};
-      for (var i = 0; i < head.length; i++) {
-        var v = r[i] === undefined ? null : r[i];
-        o[head[i] || colName(i)] = v !== null && isNumeric(v) ? parseFloat(v) : v;
-      }
-      return o;
-    });
-  } else {
-    out = rows;
-  }
-  LintApp.copyAndOffer(JSON.stringify(out, null, 2), 'JSON', 'csv', 'json');
+  LintApp.copyAndOffer(JSON.stringify(hasHeader && rows.length > 1 ? toRecords(rows) : rows, null, 2), 'JSON', 'csv', 'json');
 });
 
 /* whether the first row names the columns is a setting of the table, not

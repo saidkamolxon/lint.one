@@ -126,7 +126,9 @@
 .chips span { font-family: var(--mono); font-size: var(--fs-small); padding: 0 7px; border-radius: var(--radius-sm); border: var(--hairline) solid var(--line); background: var(--raised); }
 .chips span.hit { border-color: var(--ok); color: var(--ok); font-weight: 600; }
 .actions { display: flex; gap: var(--s1); flex-wrap: wrap; margin: var(--s2) 0 0; }
-.actions button { font-size: var(--fs-small); padding: 3px var(--s2); }
+.actions button { min-height: 24px; font-size: var(--fs-small); padding: 3px var(--s2); }
+/* this green is too light to read as a line number on white */
+body { --gutter-cur: color-mix(in srgb, var(--hue) 40%, var(--ink)); --gutter-ink: 8%; }
 
 /* keys and requests */
 .item { padding: var(--s2) 0; border-bottom: var(--hairline) solid var(--line); font-size: var(--fs-base); line-height: 1.5; }
@@ -154,11 +156,11 @@ window.LINT_CONFIG = {
   hue: '#4ADE80',
   /* a light hue, like Parquet's: its marks and the Open button are ink */
   hueInk: '#1A1D23',
-  accept: '.pem,.crt,.cer,.der,.p7b,.p7c,.csr,.key,.pub,.cert,.ca-bundle,.txt,application/x-x509-ca-cert,application/pkix-cert,application/x-pem-file,application/pkcs7-mime',
+  accept: '.p12,.pfx,.pem,.crt,.cer,.der,.p7b,.p7c,.csr,.key,.pub,.cert,.ca-bundle,.txt,application/x-x509-ca-cert,application/pkix-cert,application/x-pem-file,application/pkcs7-mime',
   placeholder: 'Paste a certificate, a chain, a CSR or a key…',
   searchPlaceholder: 'Check a domain, e.g. api.example.com',
   actions: [
-    { id: 'btnOrder', label: 'Put in order', primary: true, title: 'The certificate first, then each issuer: the order servers send them in' }
+    { id: 'btnOrder', label: 'Put in order', phone: 'Order', primary: true, title: 'The certificate first, then each issuer: the order servers send them in' }
   ],
   convert: [
     { id: 'btnToJson', label: 'JSON', title: 'Every field of every certificate as JSON, to open in the JSON viewer (also copied)' }
@@ -480,6 +482,11 @@ var EMPTY = LintApp.emptyState({
 function fileToText(file) {
   return file.arrayBuffer().then(function (buf) {
     var bytes = new Uint8Array(buf);
+    /* PKCS#12: version 3, then the pkcs7 content type; its certificates are encrypted with a password */
+    var hex = Array.from(bytes.subarray(0, 40), function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    if (/^30.{2,10}?02010330.{2,10}?06092a864886f70d0107/.test(hex)) {
+      throw new Error('A .p12/.pfx is locked with a password. Take the certificates out first: openssl pkcs12 -in ' + file.name + ' -nokeys -out certs.pem');
+    }
     var head = bytes.subarray(0, 64);
     var text = null;
     /* DER starts with a SEQUENCE; text has no control bytes */

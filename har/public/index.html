@@ -76,7 +76,7 @@
   border-bottom: var(--hairline) solid var(--line);
   min-height: 38px; font-size: var(--fs-small);
 }
-.findings button { font-size: var(--fs-small); padding: 3px var(--s2); color: var(--muted); font-weight: 500; }
+.findings button { min-height: 24px; font-size: var(--fs-small); padding: 3px var(--s2); color: var(--muted); font-weight: 500; }
 .findings button:hover { color: var(--ink); }
 .findings button b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .findings button[aria-pressed="true"] b { color: inherit; }
@@ -143,7 +143,7 @@
 }
 .req-head > button:hover { background: var(--row-hover); }
 .req-head > .num { justify-content: flex-end; }
-.req-head .sort { color: var(--hue); font-size: 10px; }
+.req-head .sort { color: var(--gutter-cur); font-size: 10px; }
 .req-head .rn { background: color-mix(in srgb, var(--hue) var(--gutter-tint), var(--raised)); }
 
 .req {
@@ -161,7 +161,7 @@
   font-size: calc(var(--code-size, var(--fs-base)) * 0.85);
   font-variant-numeric: tabular-nums;
 }
-.req.selected .rn { color: var(--hue); font-weight: 600; }
+.req.selected .rn { color: var(--gutter-cur); font-weight: 600; }
 .req .st { font-variant-numeric: tabular-nums; }
 .req .st.bad, .req.failed .nm { color: var(--bad); }
 .req .st.bad { font-weight: 600; }
@@ -564,8 +564,9 @@ function fmtMs(ms) {
   if (!(ms > 0)) return '0 ms';
   if (ms < 1) return ms.toFixed(2) + ' ms';
   if (ms < 1000) return Math.round(ms) + ' ms';
-  if (ms < 60000) return (ms / 1000).toFixed(ms < 10000 ? 2 : 1) + ' s';
-  return Math.floor(ms / 60000) + ' min ' + Math.round(ms % 60000 / 1000) + ' s';
+  if (ms < 59950) return (ms / 1000).toFixed(ms < 10000 ? 2 : 1) + ' s';
+  const s = Math.round(ms / 1000);
+  return Math.floor(s / 60) + ' min ' + s % 60 + ' s';
 }
 function failed(r) { return r.status >= 400 || r.status === 0 || !!r.error; }
 
@@ -651,9 +652,10 @@ function show(d, name, size) {
   paintFindings();
   paintTypes();
   sort = { key: 'start', dir: 1 };
-  $('btnToJson').hidden = size > 20 * 1048576;
+  $('btnToJson').hidden = size > 20 * 1048576 || d.file.cut;   /* that opens the file itself, which is not JSON when cut */
   applyFilters();
   if (!n) LintApp.toast('This HAR file has no requests in it');
+  else if (d.file.cut) LintApp.toast('This file was cut short: the ' + (n === 1 ? 'one whole request' : fmtNum(n) + ' whole requests') + ' in it are shown');
 }
 
 function decodeSafe(s) { try { return decodeURIComponent(s); } catch (e) { return s; } }

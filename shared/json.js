@@ -5,6 +5,9 @@
    where they are. These read the text itself.
      parse(text)   JSON.parse, with a number it would round kept as an Exact
      scan(text)    { error: {pos, message} | null, notes: [{pos, message, kind}] }
+     exact(raw)    one number as written: an Exact if a double would round it
+     strip(text)   JSONC to JSON of the same length: comments and trailing commas become spaces
+     repair(text)  { text, done: [what was put right] }, or null if that is not enough
      layout(text)  valid JSON, two spaces a level; layout(text, true), minified
    ========================================================================== */
 (function (global) {
@@ -30,12 +33,15 @@ function rounds(raw) {
   return (raw.length > 15 || /e/i.test(raw)) && digits(raw) !== digits(String(Number(raw)));
 }
 
+/* a number as written, kept as an Exact when a double would round it */
+function exact(raw) { return CAN && rounds(raw) ? new Exact(raw) : Number(raw); }
+
 /* only a text with such a number in sight pays for the slower parse */
 var LONG = /[\d.]{16}|\d[eE][+-]?\d{2}/;
 function parse(text) {
   if (!CAN || !LONG.test(text)) return JSON.parse(text);
   return JSON.parse(text, function (key, value, ctx) {
-    return typeof value === 'number' && ctx && ctx.source && rounds(ctx.source) ? new Exact(ctx.source) : value;
+    return typeof value === 'number' && ctx && ctx.source ? exact(ctx.source) : value;
   });
 }
 
@@ -144,6 +150,7 @@ function scan(text) {
    key stays exactly as written, so 1.50 is not 1.5 and no id is rounded. */
 function layout(text, minify) {
   var out = '', depth = 0, n = text.length;
+  var soft = false;   /* the last thing written was a comma or a comment: a bracket closing right after needs no blank line */
   var at = function (d) { return minify ? '' : '\n' + '  '.repeat(d); };
   for (var i = 0; i < n; i++) {
     var c = text[i];
@@ -151,26 +158,89 @@ function layout(text, minify) {
       var j = i + 1;
       while (j < n && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
       out += text.slice(i, j + 1);
+      soft = false;
       i = j;
     } else if (c === ' ' || c === '\t' || c === '\n' || c === '\r') {
       continue;
+    } else if (c === '/' && !minify) {
+      /* JSONC: a comment that shared its line with a value stays on it */
+      var b = i - 1, e = commentEnd(text, i), note = text.slice(i, e);
+      while (b >= 0 && (text[b] === ' ' || text[b] === '\t')) b--;
+      if (b >= 0 && text[b] !== '\n') out = out.trimEnd() + (out ? ' ' : '');
+      out += note.trimEnd() + at(depth);
+      soft = true;
+      i = e - 1;
     } else if (c === '{' || c === '[') {
       var k = i + 1;
       while (k < n && /\s/.test(text[k])) k++;
-      if (text[k] === (c === '{' ? '}' : ']')) { out += c + text[k]; i = k; continue; }
+      if (text[k] === (c === '{' ? '}' : ']')) { out += c + text[k]; i = k; soft = false; continue; }
       out += c + at(++depth);
+      soft = false;
     } else if (c === '}' || c === ']') {
+      if (soft) { out = out.trimEnd(); soft = false; }
       out += at(--depth) + c;
     } else if (c === ',') {
       out += ',' + at(depth);
+      soft = true;
     } else if (c === ':') {
       out += minify ? ':' : ': ';
+      soft = false;
     } else {
       out += c;
+      soft = false;
     }
   }
-  return out;
+  return soft ? out.trimEnd() : out;
 }
 
-global.LintJSON = { parse: parse, scan: scan, layout: layout, Exact: Exact };
+/* where the comment starting at i ends */
+function commentEnd(text, i) {
+  var block = text[i + 1] === '*';
+  var e = block ? text.indexOf('*/', i + 2) : text.indexOf('\n', i);
+  return e === -1 ? text.length : block ? e + 2 : e;
+}
+
+function strip(text) {
+  return text.replace(/"(?:[^"\\]|\\[\s\S])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, function (m) {
+    return m[0] === '"' ? m : m.replace(/[^\n]/g, ' ');
+  }).replace(/"(?:[^"\\]|\\[\s\S])*"|,(?=\s*[\]}])/g, function (m) { return m === ',' ? ' ' : m; });
+}
+
+/* What people paste as JSON and is nearly that: a JavaScript object, a
+   Python dict, a config with comments. Each value stays what it was; where
+   that cannot be (NaN, a string cut short) the answer is null. */
+var LOOSE = /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:[^"\\\n]|\\[\s\S])*"|'(?:[^'\\\n]|\\[\s\S])*'|\u201c[^\u201d\n]*\u201d|[{}\[\]:,]|[^\s{}\[\]:,"'\/]+/y;
+var WORDS = { True: 'true', False: 'false', None: 'null', undefined: 'null' };
+function repair(text) {
+  var out = [], did = {}, last = '', m;   /* last: the token before, spaces aside */
+  var ends = function () { return last && !/^[{\[:,]$/.test(last); };
+  var lastAt = -1;
+  LOOSE.lastIndex = 0;
+  while (LOOSE.lastIndex < text.length) {
+    if (!(m = LOOSE.exec(text))) return null;
+    var t = m[0], c = t[0];
+    if (/\s/.test(c)) { out.push(t); continue; }
+    if (c === '/') { did['comments removed'] = 1; continue; }
+    if (c === '}' || c === ']') {
+      if (last === ',') { out[lastAt] = ''; did['trailing commas removed'] = 1; }
+    } else if (c !== ':' && c !== ',') {
+      if (ends()) { out[lastAt] += ','; did['missing commas added'] = 1; }
+      if (c === "'" || c === '\u201c') {
+        t = '"' + t.slice(1, -1).replace(/\\[\s\S]|"/g, function (x) { return x === "\\'" ? "'" : x === '"' ? '\\"' : x; }) + '"';
+        did['quotes made double'] = 1;
+      } else if (/^[A-Za-z_$]/.test(t)) {
+        if (/^\s*:/.test(text.slice(LOOSE.lastIndex, LOOSE.lastIndex + 200))) { t = '"' + t + '"'; did['keys quoted'] = 1; }
+        else if (Object.prototype.hasOwnProperty.call(WORDS, t)) { did[t + ' written as ' + WORDS[t]] = 1; t = WORDS[t]; }
+      }
+    }
+    out.push(t);
+    last = t;
+    lastAt = out.length - 1;
+  }
+  var fixed = out.join('');
+  try { JSON.parse(fixed); } catch (e) { return null; }
+  return { text: fixed, done: Object.keys(did) };
+}
+
+global.LintJSON = { parse: parse, scan: scan, layout: layout, strip: strip, repair: repair, exact: exact, Exact: Exact };
 })(globalThis);

@@ -2307,6 +2307,7 @@ function init(config) {
     if (!text.trim()) {
       if (!config.ownsPane) tree.setData(null, false);
       else tree.hasData = false;
+      $('errorFix').hidden = true;
       errorBar.classList.remove('show');
       editor.setErrorLine(null);
       setStatus('', '');
@@ -2314,6 +2315,7 @@ function init(config) {
       return;
     }
     var res = config.parse(text);
+    if (res.ok) $('errorFix').hidden = true;
 
     if (res.ok) {
       errorBar.classList.remove('show');
@@ -2334,6 +2336,10 @@ function init(config) {
       errorMsg.textContent = res.message;
       errorLoc.textContent = res.line ? 'line ' + res.line + ':' + (res.col || 1) : '';
       errorBar.classList.add('show');
+      /* what a tool can put right by itself is offered beside the error */
+      fixed = config.fix && text.length < 5e6 ? config.fix(text) : null;
+      $('errorFix').hidden = !fixed;
+      if (fixed) $('errorFix').title = 'Fix: ' + fixed.done.join(', ');
       /* the problem is in the text, so a folded text comes back to show it */
       fold(false);
       if (!config.ownsPane) tree.markStale();
@@ -2410,6 +2416,15 @@ function init(config) {
     }
   });
 
+  var fixed = null;
+  $('errorFix').addEventListener('click', function () {
+    var f = fixed;
+    if (!f) return;
+    editor.setValue(f.text);
+    runNow();
+    var said = f.done.join(', ');
+    showToast(said ? said[0].toUpperCase() + said.slice(1) : 'Fixed');
+  });
   errorBar.addEventListener('click', function () {
     if (errorPos !== null) editor.jumpTo(errorPos);
   });
@@ -2494,29 +2509,32 @@ function init(config) {
     }
     var large = file.size >= BUSY_FROM, label = 'Opening ' + file.name + '…';
     if (large) busy(true, label);
-    var opened = function (text) {
+    var opened = function (text, encoding) {
       whenBusy(file.size, label, function () {
         if (!docsApi.take || !docsApi.take(file.name, String(text))) {
           openDoc(file.name, String(text));
           if (large) runNow();
         }
-        showToast('Opened ' + file.name + ' (' + fmtBytes(file.size) + ')');
+        showToast('Opened ' + file.name + ' (' + fmtBytes(file.size) + (encoding ? ', read as ' + encoding : '') + ')');
       });
       if (large) busy(false);
     };
     /* a tool whose files can be binary (a DER certificate) turns them into
        the text it edits itself */
     if (config.fileToText) {
-      config.fileToText(file).then(opened, function (err) {
+      config.fileToText(file).then(function (text) { opened(text); }, function (err) {
         if (large) busy(false);
         showToast((err && err.message) || 'Could not read that file');
       });
       return;
     }
     var reader = new FileReader();
-    reader.onload = function () { opened(reader.result); };
+    reader.onload = function () {
+      var bytes = new Uint8Array(reader.result), enc = encodingOf(bytes);
+      opened(new TextDecoder(enc).decode(bytes), enc === 'utf-8' ? '' : enc);
+    };
     reader.onerror = function () { if (large) busy(false); showToast('Could not read that file'); };
-    reader.readAsText(file);
+    reader.readAsArrayBuffer(file);
   }
 
   ['dragover', 'dragenter'].forEach(function (ev) {
@@ -2605,7 +2623,7 @@ function init(config) {
     if (note._of !== full) { note._of = full; note._lines = countLines(full, full.length); }
     note.textContent = (note._lines === 1 ? 'Showing part of the text' :
       'Showing lines ' + fmtNum(editor._line0 + 1) + '–' + fmtNum(editor._line0 + editor._lineCount) + ' of ' + fmtNum(note._lines)) +
-      '. Too large to edit here; the tree has all of it.';
+      '. Too large to edit here; the ' + (config.ownsPane ? 'table' : 'tree') + ' has all of it.';
   }
 
   /* keepPlace: the text changed under the same query, so the match stepped
@@ -2912,10 +2930,42 @@ function init(config) {
     tree: tree,
     run: run,
     schedule: schedule,
+    /* for a tool action that had to wait for something first, so its real
+       work starts after the click it came from is over */
+    busy: function (label, fn) {
+      whenBusy(editor.getValue().length, label, function () {
+        fn();
+        if (editor.getValue().length >= BUSY_FROM) flush();
+      });
+    },
     setStatus: setStatus,
     toast: showToast,
     copy: copyText
   };
+}
+
+/* The encoding of a text file, from its bytes or its first few thousand.
+   UTF-8 is strict enough to prove itself. What is not UTF-8 is what its XML
+   declaration says, or an old Windows code page: Cyrillic text (1251) is
+   whole words of high bytes, Western text (1252) has them one at a time. */
+function encodingOf(bytes) {
+  if (bytes[0] === 0xFF && bytes[1] === 0xFE) return 'utf-16le';
+  if (bytes[0] === 0xFE && bytes[1] === 0xFF) return 'utf-16be';
+  /* stream: a character cut by the end of the sample is not an error */
+  try { new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: true }); return 'utf-8'; } catch (e) {}
+  var head = bytes.subarray(0, 1 << 20);
+  var said = /^\s*<\?xml[^>]*?encoding\s*=\s*["']([\w.:-]+)/.exec(new TextDecoder('latin1').decode(head.subarray(0, 200)));
+  if (said && !/^utf-?8$/i.test(said[1])) try { return new TextDecoder(said[1]).encoding; } catch (e) {}
+  /* mostly good UTF-8 with a damaged byte somewhere is still UTF-8 */
+  var text = new TextDecoder().decode(head);
+  var bad = (text.match(/\uFFFD/g) || []).length, good = (text.match(/[^\x00-\x7f\uFFFD]/g) || []).length;
+  if (good > bad) return 'utf-8';
+  var pairs = 0, alone = 0;
+  for (var i = 0; i < head.length; i++) {
+    if (head[i] < 0xC0) continue;
+    if (head[i + 1] >= 0xC0 || head[i - 1] >= 0xC0) pairs++; else alone++;
+  }
+  return pairs > alone ? 'windows-1251' : 'windows-1252';
 }
 
 /* ---------- landing page -> tool file handoff ----------
@@ -3188,6 +3238,7 @@ global.LintApp = {
   keyText: keyText,
   copyAndOffer: copyAndOffer,
   openIn: openIn,
+  encodingOf: encodingOf,
   linkIn: linkIn,
   pathName: pathName,
   jsonlKind: jsonlKind,
