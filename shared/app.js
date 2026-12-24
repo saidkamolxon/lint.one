@@ -2307,7 +2307,7 @@ function init(config) {
     if (!text.trim()) {
       if (!config.ownsPane) tree.setData(null, false);
       else tree.hasData = false;
-      $('btnFix').hidden = true;
+      $('errorFix').hidden = true;
       errorBar.classList.remove('show');
       editor.setErrorLine(null);
       setStatus('', '');
@@ -2315,7 +2315,7 @@ function init(config) {
       return;
     }
     var res = config.parse(text);
-    if (res.ok) $('btnFix').hidden = true;
+    if (res.ok) $('errorFix').hidden = true;
 
     if (res.ok) {
       errorBar.classList.remove('show');
@@ -2338,8 +2338,8 @@ function init(config) {
       errorBar.classList.add('show');
       /* what a tool can put right by itself is offered beside the error */
       fixed = config.fix && text.length < 5e6 ? config.fix(text) : null;
-      $('btnFix').hidden = !fixed;
-      if (fixed) $('btnFix').title = 'Fix: ' + fixed.done.join(', ');
+      $('errorFix').hidden = !fixed;
+      if (fixed) $('errorFix').title = 'Fix: ' + fixed.done.join(', ');
       /* the problem is in the text, so a folded text comes back to show it */
       fold(false);
       if (!config.ownsPane) tree.markStale();
@@ -2417,7 +2417,7 @@ function init(config) {
   });
 
   var fixed = null;
-  $('btnFix').addEventListener('click', function () {
+  $('errorFix').addEventListener('click', function () {
     var f = fixed;
     if (!f) return;
     editor.setValue(f.text);

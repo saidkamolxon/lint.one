@@ -104,7 +104,7 @@ document.getElementById('app').innerHTML =
         '<span class="emsg" id="errorMsg"></span>' +
         '<span class="loc" id="errorLoc"></span>' +
       '</button>' +
-      '<button id="btnFix" type="button" class="bordered" hidden>Fix</button>' +
+      '<button id="errorFix" type="button" class="bordered" hidden>Fix</button>' +
     '</div>' +
   '</section>' +
 

@@ -537,8 +537,8 @@ body.editor-folded:not(.is-empty) #editorRail {
 .error-row { display: flex; flex-shrink: 0; }
 .error-row #errorBar { flex: 1; min-width: 0; }
 /* it belongs to the error beside it, so it shares the error's surface */
-#btnFix { border-radius: 0; border-width: 1px 0 0 1px; color: var(--bad); padding: 0 var(--s4, 16px); }
-#btnFix[hidden] { display: none; }
+#errorFix { border-radius: 0; border-width: 1px 0 0 1px; color: var(--bad); padding: 0 var(--s4, 16px); }
+#errorFix[hidden] { display: none; }
 #errorBar:hover { background: color-mix(in srgb, var(--bad) 15%, var(--raised)); }
 #errorBar .emsg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #errorBar .loc {
