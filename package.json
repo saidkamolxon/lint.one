@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
+    "test": "node test/conversions.mjs",
     "dev": "node build.mjs && cd site && npx wrangler dev",
     "deploy": "node build.mjs && cd site && npx wrangler deploy",
     "deploy:redirect": "cd redirect && npx wrangler deploy",

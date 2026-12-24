@@ -5,6 +5,7 @@
    where they are. These read the text itself.
      parse(text)   JSON.parse, with a number it would round kept as an Exact
      scan(text)    { error: {pos, message} | null, notes: [{pos, message, kind}] }
+     exact(raw)    one number as written: an Exact if a double would round it
      layout(text)  valid JSON, two spaces a level; layout(text, true), minified
    ========================================================================== */
 (function (global) {
@@ -30,12 +31,15 @@ function rounds(raw) {
   return (raw.length > 15 || /e/i.test(raw)) && digits(raw) !== digits(String(Number(raw)));
 }
 
+/* a number as written, kept as an Exact when a double would round it */
+function exact(raw) { return CAN && rounds(raw) ? new Exact(raw) : Number(raw); }
+
 /* only a text with such a number in sight pays for the slower parse */
 var LONG = /[\d.]{16}|\d[eE][+-]?\d{2}/;
 function parse(text) {
   if (!CAN || !LONG.test(text)) return JSON.parse(text);
   return JSON.parse(text, function (key, value, ctx) {
-    return typeof value === 'number' && ctx && ctx.source && rounds(ctx.source) ? new Exact(ctx.source) : value;
+    return typeof value === 'number' && ctx && ctx.source ? exact(ctx.source) : value;
   });
 }
 
@@ -172,5 +176,5 @@ function layout(text, minify) {
   return out;
 }
 
-global.LintJSON = { parse: parse, scan: scan, layout: layout, Exact: Exact };
+global.LintJSON = { parse: parse, scan: scan, layout: layout, exact: exact, Exact: Exact };
 })(globalThis);

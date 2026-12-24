@@ -167,6 +167,16 @@ sizes the document text (never the page), and Alt+W closes the file.
 A tool's own `index.html` holds only what is genuinely format-specific: its
 parser, syntax highlighter, tree adapter, sample document and toolbar actions.
 
+**Converting and formatting never lose data.** YAML's Format keeps comments,
+quotes, anchors and numbers as typed (`0644` stays `0644`); it uses the
+[yaml](https://github.com/eemeli/yaml) library (ISC, `yaml/public/vendor/`,
+rebuilt as [`yaml/vendor-build/`](yaml/vendor-build/) says), fetched the first
+time it is needed. XML's Format and Minify move only the space between
+elements, never text or CDATA. In CSV → JSON a column with codes in it (a zip
+`00501`, a 20-digit id) stays text, and a repeated column name gets a number.
+In XML → JSON an element mixing text with other elements becomes a list of
+both, in order, under `#content`. `npm test` checks these.
+
 **PDF is the exception.** A rendered page is the content, so it has no
 editor/tree split and builds its own single-pane frame from `LintApp.mountChrome`
 rather than `shell.js`. It also cannot be *themed* the way text can — a page is

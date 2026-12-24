@@ -2912,6 +2912,14 @@ function init(config) {
     tree: tree,
     run: run,
     schedule: schedule,
+    /* for a tool action that had to wait for something first, so its real
+       work starts after the click it came from is over */
+    busy: function (label, fn) {
+      whenBusy(editor.getValue().length, label, function () {
+        fn();
+        if (editor.getValue().length >= BUSY_FROM) flush();
+      });
+    },
     setStatus: setStatus,
     toast: showToast,
     copy: copyText

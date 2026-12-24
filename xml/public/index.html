@@ -380,71 +380,101 @@ function appendValue(row, text, q, util) {
 /* ==========================================================================
    Format / minify / convert
    ========================================================================== */
-function formatXml(text) {
-  var out = '', indent = 0;
-  /* split so every tag sits on its own line, keeping text with its element */
-  var tokens = text.replace(/>\s*</g, '><').split(/(<[^>]*>)/g)
-    .filter(function (t) { return t.trim(); });
+/* Text is content, whitespace included, so only what lies between elements
+   may move. An element holding text (<p>Hello <b>big</b> world</p>), nothing
+   but whitespace, or marked xml:space="preserve" is copied as it was written;
+   an element holding only elements has its children laid out, one a line, or
+   with no space at all when minifying. The text has already parsed. */
+var PIECE = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<!DOCTYPE(?:"[^"]*"|'[^']*'|\[(?:"[^"]*"|'[^']*'|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|[^\]"'])*\]|[^>"'\[])*>|<(?:"[^"]*"|'[^']*'|[^>"'])*>|[^<]+/g;
 
-  for (var i = 0; i < tokens.length; i++) {
-    var t = tokens[i].trim();
-    if (!t) continue;
-
-    if (/^<\/.+>$/.test(t)) {
-      indent = Math.max(0, indent - 1);
-      out += '  '.repeat(indent) + t + '\n';
-    } else if (/^<[^!?][^>]*[^\/]>$/.test(t) || /^<[a-zA-Z_][\w.:-]*>$/.test(t)) {
-      /* opening tag — if the next token is text and the one after is its
-         closing tag, keep all three on one line */
-      var next = tokens[i + 1], after = tokens[i + 2];
-      if (next && !/^</.test(next.trim()) && after && /^<\/.+>$/.test(after.trim())) {
-        out += '  '.repeat(indent) + t + next.trim() + after.trim() + '\n';
-        i += 2;
-      } else {
-        out += '  '.repeat(indent) + t + '\n';
-        indent++;
-      }
-    } else if (/^<.*\/>$/.test(t) || /^<[!?]/.test(t)) {
-      out += '  '.repeat(indent) + t + '\n';
+function layXml(text, minify) {
+  var pieces = [], open = [], m;
+  PIECE.lastIndex = 0;
+  while ((m = PIECE.exec(text)) !== null) {
+    var s = m[0], p = { s: s, at: m.index, end: -1, keep: false, kids: 0 };
+    var up = open.length ? pieces[open[open.length - 1]] : null;
+    pieces.push(p);
+    if (s[0] !== '<' || s.startsWith('<![CDATA[')) {
+      p.text = true;
+      if (up && (s[0] === '<' || /[^ \t\r\n]/.test(s))) up.keep = true;
+    } else if (s[1] === '/') {
+      up.end = pieces.length - 1;
+      if (!up.kids) up.keep = true;
+      open.pop();
     } else {
-      out += '  '.repeat(indent) + t + '\n';
+      if (up) up.kids++;
+      if (s[1] !== '!' && s[1] !== '?' && !s.endsWith('/>')) {
+        if (/\sxml:space\s*=\s*["']preserve["']/.test(s)) p.keep = true;
+        open.push(pieces.length - 1);
+      }
     }
   }
-  return out.trim();
+
+  var out = [], depth = 0;
+  for (var i = 0; i < pieces.length; i++) {
+    var q = pieces[i];
+    if (q.text) continue;   /* whitespace between elements */
+    var close = q.s[1] === '/', body = q.s;
+    if (close) depth--;
+    if (q.end !== -1 && q.keep) {
+      var last = pieces[q.end];
+      body = text.slice(q.at, last.at + last.s.length);
+      i = q.end;
+    }
+    out.push(minify ? body : '  '.repeat(depth) + body);
+    if (q.end !== -1 && !q.keep) depth++;
+  }
+  return out.join(minify ? '' : '\n');
 }
 
+/* Elements as keys, attributes as @name, repeated elements as lists. Where
+   text and elements mix, their order is the meaning, so they become a list
+   of both under #content. */
 function xmlToJson(node) {
   if (node.nodeType === 3 || node.nodeType === 4) return node.nodeValue.trim();
 
   var obj = {};
+  var has = function (k) { return Object.prototype.hasOwnProperty.call(obj, k); };
   if (node.attributes) {
     for (var a = 0; a < node.attributes.length; a++) {
       obj['@' + node.attributes[a].nodeName] = node.attributes[a].value;
     }
   }
 
-  var kids = [];
+  var els = [], text = '', parts = [];
   for (var i = 0; i < node.childNodes.length; i++) {
     var c = node.childNodes[i];
-    if (c.nodeType === 1) kids.push(c);
-    else if ((c.nodeType === 3 || c.nodeType === 4) && c.nodeValue.trim()) {
-      kids.push(c);
+    if (c.nodeType === 1) {
+      els.push(c);
+      parts.push(c);
+    } else if (c.nodeType === 3 || c.nodeType === 4) {
+      text += c.nodeValue;
+      if (typeof parts[parts.length - 1] === 'string') parts[parts.length - 1] += c.nodeValue;
+      else parts.push(c.nodeValue);
     }
   }
 
-  var textOnly = kids.length === 1 && kids[0].nodeType !== 1;
-  if (textOnly && !Object.keys(obj).length) return kids[0].nodeValue.trim();
-  if (textOnly) { obj['#text'] = kids[0].nodeValue.trim(); return obj; }
-
-  for (var j = 0; j < kids.length; j++) {
-    var k = kids[j];
-    if (k.nodeType !== 1) continue;
-    var name = k.nodeName;
-    var val = xmlToJson(k);
-    if (obj[name] === undefined) obj[name] = val;
-    else if (Array.isArray(obj[name])) obj[name].push(val);
-    else obj[name] = [obj[name], val];
+  if (!text.trim()) {
+    els.forEach(function (k) {
+      var name = k.nodeName, val = xmlToJson(k);
+      if (!has(name)) Object.defineProperty(obj, name, { value: val, enumerable: true, writable: true, configurable: true });
+      else if (Array.isArray(obj[name])) obj[name].push(val);
+      else obj[name] = [obj[name], val];
+    });
+    return obj;
   }
+
+  if (els.length) {
+    obj['#content'] = parts.map(function (part) {
+      if (typeof part === 'string') return part;
+      var one = {};
+      one[part.nodeName] = xmlToJson(part);
+      return one;
+    });
+    return obj;
+  }
+  if (!Object.keys(obj).length) return text.trim();
+  obj['#text'] = text.trim();
   return obj;
 }
 
@@ -506,7 +536,7 @@ var app = LintApp.init({
   formatPaste: function (text) {
     if (text.length > 20e6 || /\n[ \t]+</.test(text) || /<!\[CDATA\[|xml:space\s*=\s*["']preserve/.test(text)) return null;
     if (!parse(text).ok) return null;
-    return formatXml(text).replace(/\s+$/, '');
+    return layXml(text);
   },
   sample: SAMPLE
 });
@@ -526,7 +556,7 @@ var cmp = LintCompare.mount({
 document.getElementById('btnFormat').addEventListener('click', function () {
   var res = parse(app.editor.getValue());
   if (!res.ok) { app.run(); LintApp.toast('Fix the XML before formatting'); return; }
-  app.editor.setValue(formatXml(app.editor.getValue()));
+  app.editor.setValue(layXml(app.editor.getValue()));
   LintApp.toast('Formatted');
 });
 
@@ -534,7 +564,7 @@ document.getElementById('btnMinify').addEventListener('click', function () {
   var res = parse(app.editor.getValue());
   if (!res.ok) { app.run(); LintApp.toast('Fix the XML before minifying'); return; }
   var before = app.editor.getValue().length;
-  var out = app.editor.getValue().replace(/>\s+</g, '><').trim();
+  var out = layXml(app.editor.getValue(), true);
   app.editor.setValue(out);
   LintApp.toast('Minified — saved ' + LintApp.fmtBytes(Math.max(0, before - out.length)));
 });
