@@ -520,6 +520,8 @@ LintTheme.buildMenu(menu, closeMenu);
     /* a .webm dropped here is played for its sound; a link to one is a
        video, so the shared table leaves it out */
     if (e === 'webm') return 'audio';
+    /* opened to say how to unlock it; a link to one stays a download */
+    if (e === 'p12' || e === 'pfx') return 'cert';
     return Object.prototype.hasOwnProperty.call(BY_EXT, e) ? BY_EXT[e] : undefined;
   }
 

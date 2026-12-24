@@ -99,10 +99,13 @@ document.getElementById('app').innerHTML =
       '</div>' +
     '</div>' +
     '<p id="partNote" role="status" hidden></p>' +
-    '<button id="errorBar" type="button" title="Jump to the problem">' +
-      '<span class="emsg" id="errorMsg"></span>' +
-      '<span class="loc" id="errorLoc"></span>' +
-    '</button>' +
+    '<div class="error-row">' +
+      '<button id="errorBar" type="button" title="Jump to the problem">' +
+        '<span class="emsg" id="errorMsg"></span>' +
+        '<span class="loc" id="errorLoc"></span>' +
+      '</button>' +
+      '<button id="btnFix" type="button" class="bordered" hidden>Fix</button>' +
+    '</div>' +
   '</section>' +
 
   /* the text folded away leaves this rail on the left edge to bring it back */

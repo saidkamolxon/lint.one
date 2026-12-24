@@ -127,20 +127,21 @@ function parse(text) {
   var raw = (err.textContent || 'Invalid XML').trim();
   var line = null, col = null;
 
-  var m = raw.match(/line[:\s]+(\d+)/i);
+  var m = raw.match(/line(?: number)?[:\s]+(\d+)/i);   /* Firefox: "Line Number 1, Column 12" */
   if (m) line = parseInt(m[1], 10);
   var c = raw.match(/column[:\s]+(\d+)/i);
   if (c) col = parseInt(c[1], 10);
 
   /* take the most informative single line, minus the engine's boilerplate */
-  var msg = raw.split('\n')
+  var msg = raw.replace(/^This page contains the following errors:\s*/i, '').split('\n')
     .map(function (s) { return s.trim(); })
     .filter(function (s) {
-      return s && !/^This page contains/i.test(s) && !/^-+\^?$/.test(s);
+      return s && !/^-+\^?$/.test(s);
     })[0] || 'Invalid XML';
   msg = msg
     .replace(/^error on line \d+ at column \d+:\s*/i, '')
-    .replace(/\s*Below is a rendering.*$/i, '');
+    .replace(/\s*Below is a rendering.*$/i, '')
+    .replace(/^xmlParseEntityRef: .*/, 'An & on its own: write it as &amp;');
 
   var pos = null;
   if (line) {

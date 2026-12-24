@@ -68,4 +68,34 @@ assert.equal(lay('<a xml:space="preserve"> <b/> </a>'), '<a xml:space="preserve"
 assert.equal(lay('<!DOCTYPE a [<!ENTITY e "]>"> <!-- it\'s -->]><a><b>&e;</b></a>'), '<!DOCTYPE a [<!ENTITY e "]>"> <!-- it\'s -->]>\n<a>\n  <b>&e;</b>\n</a>');
 for (const t of ['<a><b><c>1</c></b><b/></a>', mixed]) assert.equal(lay(lay(t)), lay(t));
 
+/* ---------- a program's own YAML tags ---------- */
+assert.equal(yamlJson('a: !Ref Env\nb: !GetAtt B.Arn.x\nc: !Join ["-", [!Ref X, y]]\nd: !reference [.s, script]\ne: !vault {k: v}'),
+  '{"a":{"Ref":"Env"},"b":{"Fn::GetAtt":["B","Arn.x"]},"c":{"Fn::Join":["-",[{"Ref":"X"},"y"]]},"d":{"!reference":[".s","script"]},"e":{"!vault":{"k":"v"}}}');
+assert.throws(() => yamlJson('a: !!python/object x'));
+
+/* ---------- JSON with comments, and what is nearly JSON ---------- */
+const jsonc = '// top\n{\n"a": 1, // why\n  /* b */\n  "b": ["//x", 2,], "c": {} // end\n}\n';
+assert.deepEqual(JSON.parse(call('LintJSON.strip', jsonc)), { a: 1, b: ['//x', 2], c: {} });
+assert.equal(call('LintJSON.strip', jsonc).length, jsonc.length);
+assert.equal(call('LintJSON.layout', jsonc), '// top\n{\n  "a": 1, // why\n  /* b */\n  "b": [\n    "//x",\n    2,\n  ],\n  "c": {} // end\n}');
+assert.equal(call('LintJSON.layout', '{"a":[1,{}],"b":"x"}'), '{\n  "a": [\n    1,\n    {}\n  ],\n  "b": "x"\n}');
+const fix = (t) => { const r = call('LintJSON.repair', t); return r && JSON.stringify(JSON.parse(r.text)); };
+assert.equal(fix("{a: 'it\\'s \"x\"', b: [1,2,], /* c */ c: None, d: True}"), '{"a":"it\'s \\"x\\"","b":[1,2],"c":null,"d":true}');
+assert.equal(fix('{"a": 1\n "b": 2}'), '{"a":1,"b":2}');
+assert.equal(fix('{"u": "http://x/*y*/", }'), '{"u":"http://x/*y*/"}');
+for (const t of ['{"a": NaN}', '{"a": [1, 2', '{"a": "cut', 'hello world', "{'a': 'it's'}"]) assert.equal(fix(t), null, t);
+
+/* ---------- encodings ---------- */
+world.TextDecoder = TextDecoder; world.Uint8Array = Uint8Array;
+run(between(read('shared/app.js'), 'function encodingOf', '/* ---------- landing page -> tool'));
+const enc = (b) => call('encodingOf', new Uint8Array(b));
+const cp1251 = (s) => [...s].map((c) => c.charCodeAt(0) < 128 ? c.charCodeAt(0) : c.charCodeAt(0) - 0x350);
+assert.equal(enc(cp1251('имя;город')), 'windows-1251');
+assert.equal(enc(Buffer.from('caf\xe9 na\xefve', 'latin1')), 'windows-1252');
+assert.equal(enc(Buffer.from('имя;город')), 'utf-8');
+assert.equal(enc(Buffer.from('имя;город').subarray(0, 5)), 'utf-8');
+assert.equal(enc(Buffer.concat([Buffer.from('имя;город'), Buffer.from([0xff])])), 'utf-8');
+assert.equal(enc(Buffer.from('\ufeffa', 'utf16le')), 'utf-16le');
+assert.equal(enc(Buffer.concat([Buffer.from('<?xml version="1.0" encoding="koi8-r"?><a>'), Buffer.from([0xc1])])), 'koi8-r');
+
 console.log('conversions: all passed');

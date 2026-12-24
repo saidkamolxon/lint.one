@@ -177,6 +177,15 @@ elements, never text or CDATA. In CSV → JSON a column with codes in it (a zip
 In XML → JSON an element mixing text with other elements becomes a list of
 both, in order, under `#content`. `npm test` checks these.
 
+**Files are read as they come.** Text that is not UTF-8 is recognised (UTF-16,
+windows-1251, windows-1252, or what an XML declaration says) and the page says
+which it used. LOG unpacks `.gz` as it reads and drops terminal colours. JSON
+reads `.jsonc` and `tsconfig.json` with their comments and trailing commas, and
+Format keeps the comments; text that is only nearly JSON (single quotes, bare
+keys, a Python dict) gets a **Fix** button beside its error. YAML shows a
+program's own tags as `{"!vault": …}`, and CloudFormation's short ones in their
+long form (`!Ref X` as `{"Ref": "X"}`).
+
 **PDF is the exception.** A rendered page is the content, so it has no
 editor/tree split and builds its own single-pane frame from `LintApp.mountChrome`
 rather than `shell.js`. It also cannot be *themed* the way text can — a page is

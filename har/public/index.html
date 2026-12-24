@@ -564,8 +564,9 @@ function fmtMs(ms) {
   if (!(ms > 0)) return '0 ms';
   if (ms < 1) return ms.toFixed(2) + ' ms';
   if (ms < 1000) return Math.round(ms) + ' ms';
-  if (ms < 60000) return (ms / 1000).toFixed(ms < 10000 ? 2 : 1) + ' s';
-  return Math.floor(ms / 60000) + ' min ' + Math.round(ms % 60000 / 1000) + ' s';
+  if (ms < 59950) return (ms / 1000).toFixed(ms < 10000 ? 2 : 1) + ' s';
+  const s = Math.round(ms / 1000);
+  return Math.floor(s / 60) + ' min ' + s % 60 + ' s';
 }
 function failed(r) { return r.status >= 400 || r.status === 0 || !!r.error; }
 

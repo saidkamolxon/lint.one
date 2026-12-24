@@ -54,6 +54,9 @@ function message(err) {
   if (/Out of Memory Error/i.test(m)) {
     return 'DuckDB ran out of its 1 GB of memory for this query. A LIMIT, fewer columns or a narrower WHERE usually fixes it.';
   }
+  if (!isTable && /^Invalid Error|TProtocolException|Snappy|ZSTD Decompression|Corrupt/i.test(m)) {
+    return 'This part of the file is damaged and cannot be read (' + m.replace(/^[A-Za-z ]*Error:\s*/, '').split('\n')[0] + ').';
+  }
   return m.replace(/\n\nPlease try installing[\s\S]*$/, '').replace(/\n\nAlternatively, consider[\s\S]*$/, '');
 }
 

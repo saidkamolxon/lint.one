@@ -186,8 +186,38 @@ function exactly(tag, plain) {
     represent: function (v) { return v instanceof Exact ? v.raw : tag.represent.apply(tag, arguments); }
   });
 }
+/* A program's own tags (!Ref, !reference, !vault) are read, not refused:
+   the value sits under its tag, {"!vault": "…"}. CloudFormation's short
+   tags become the long form AWS defines for them, which is what its JSON
+   templates use. */
+var CFN = /^!(Ref|Condition|GetAtt|Sub|Join|Select|Split|FindInMap|ImportValue|If|Equals|And|Or|Not|Base64|Cidr|GetAZs|Transform|Length|ToJsonString)$/;
+function tagged(tag, v) {
+  var m = CFN.exec(tag), key = !m ? tag : m[1] === 'Ref' || m[1] === 'Condition' ? m[1] : 'Fn::' + m[1];
+  if (key === 'Fn::GetAtt' && typeof v === 'string' && v.indexOf('.') > 0) v = [v.slice(0, v.indexOf('.')), v.slice(v.indexOf('.') + 1)];
+  var o = {};
+  o[key] = v;
+  return o;
+}
+function localTags() {
+  var map = jsyaml.mapTag, never = function () { return false; };
+  var done = function (c) { return tagged(c.tag, c.v); };
+  return [
+    jsyaml.defineScalarTag('!', { matchByTagPrefix: true, identify: never,
+      resolve: function (raw, plain, tag) { return tagged(tag, raw); } }),
+    jsyaml.defineSequenceTag('!', { matchByTagPrefix: true, identify: never, finalize: done,
+      create: function (tag) { return { tag: tag, v: [] }; },
+      addItem: function (c, item) { c.v.push(item); } }),
+    jsyaml.defineMappingTag('!', { matchByTagPrefix: true, identify: never, finalize: done,
+      create: function (tag) { return { tag: tag, v: {} }; },
+      addPair: function (c, k, v) { return map.addPair(c.v, k, v); },
+      has: function (c, k) { return map.has(c.v, k); },
+      keys: function (c) { return map.keys(c.v); },
+      get: function (c, k) { return map.get(c.v, k); } })
+  ];
+}
 /* "<<: *base" is YAML 1.1, but Compose, GitLab and most others read it */
 var SCHEMA = jsyaml.CORE_SCHEMA.withTags(
+  localTags(),
   jsyaml.mergeTag,
   exactly(jsyaml.intCoreTag, /^([-+]?)0*(\d+)$/),
   exactly(jsyaml.floatCoreTag, /^([-+]?)0*(\d+(?:\.\d+(?:[eE][-+]?\d+)?|[eE][-+]?\d+))$/));

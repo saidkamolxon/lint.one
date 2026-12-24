@@ -138,9 +138,19 @@ function parseLines(text) {
 var SCAN_LIMIT = 20e6;
 var notes = [];
 
+/* a file whose name says comments are allowed; the text itself is never
+   changed, only read with them blanked out */
+var jsonc = false;
+function isJsonc() {
+  var name = document.querySelector('.doc-name');
+  return !!name && /\.jsonc$|^[jt]sconfig(\..+)?\.json$/i.test(name.textContent.trim());
+}
+
 function parse(text) {
   jsonl = null;
   notes = [];
+  jsonc = isJsonc();
+  if (jsonc) text = LintJSON.strip(text);
   try {
     var value = LintJSON.parse(text);
     if (text.length <= SCAN_LIMIT) notes = withLines(text, LintJSON.scan(text).notes);
@@ -183,15 +193,20 @@ function sizeOf(v) {
 }
 
 function stats(value) {
-  var nodes = 0, depth = 0;
-  (function walk(v, d) {
-    nodes++;
-    if (d > depth) depth = d;
-    if (v && typeof v === 'object' && !(v instanceof LintJSON.Exact)) {
-      if (Array.isArray(v)) for (var i = 0; i < v.length; i++) walk(v[i], d + 1);
-      else for (var k in v) walk(v[k], d + 1);
+  /* level by level, not by recursion: a deep enough document ran out of stack */
+  var nodes = 0, depth = 0, level = [value];
+  while (level.length) {
+    var next = [];
+    depth++;
+    nodes += level.length;
+    for (var i = 0; i < level.length; i++) {
+      var v = level[i];
+      if (!v || typeof v !== 'object' || v instanceof LintJSON.Exact) continue;
+      if (Array.isArray(v)) for (var j = 0; j < v.length; j++) next.push(v[j]);
+      else for (var k in v) next.push(v[k]);
     }
-  })(value, 1);
+    level = next;
+  }
   var found = countOf('repeat', 'repeated key', 'repeated keys') +
     countOf('round', 'number too long for a double', 'numbers too long for a double');
   if (jsonl) {
@@ -574,7 +589,8 @@ var app = LintApp.init({
     try { JSON.parse(text); } catch (e) { return null; }
     return LintJSON.layout(text.trim());
   },
-  sample: SAMPLE
+  sample: SAMPLE,
+  fix: LintJSON.repair
 });
 
 document.getElementById('btnFormat').addEventListener('click', function () {
@@ -595,7 +611,7 @@ document.getElementById('btnMinify').addEventListener('click', function () {
   if (!res.ok) { app.run(); LintApp.toast('Fix the JSON before minifying'); return; }
   var before = app.editor.getValue().length;
   var out = jsonl ? jsonl.rows.map(function (r) { return LintJSON.layout(r, true); }).join('\n') + '\n'
-    : LintJSON.layout(app.editor.getValue(), true);
+    : LintJSON.layout(jsonc ? LintJSON.strip(app.editor.getValue()) : app.editor.getValue(), true);
   app.editor.setValue(out);
   LintApp.toast('Minified — saved ' + LintApp.fmtBytes(Math.max(0, before - out.length)));
 });
