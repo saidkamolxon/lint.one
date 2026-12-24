@@ -137,11 +137,11 @@ function keyMatches(e, spec) {
   if (k.key === '?') return e.key === '?';
   if (k.shift !== e.shiftKey) return false;
   if (EVENT_KEYS[k.key]) return e.key === EVENT_KEYS[k.key];
-  if (/^fd+$/.test(k.key)) return e.key.toLowerCase() === k.key;
+  if (/^f\d+$/.test(k.key)) return e.key.toLowerCase() === k.key;
   if (/^[a-z0-9]$/.test(k.key)) {
     var ch = e.key.length === 1 ? e.key.toLowerCase() : '';
     if (/^[a-z0-9]$/.test(ch)) return ch === k.key;
-    return e.code === (/d/.test(k.key) ? 'Digit' : 'Key') + k.key.toUpperCase();
+    return e.code === (/\d/.test(k.key) ? 'Digit' : 'Key') + k.key.toUpperCase();
   }
   return e.key === k.key || (!!EVENT_CODES[k.key] && e.code === EVENT_CODES[k.key]);
 }
@@ -313,11 +313,36 @@ function highlightInto(el, text, q) {
    a second, which reads as nothing there. A button with no text of its own
    shows its title at once below it (above, near the bottom of the page),
    on hover and on keyboard focus; moving along a row of icons keeps it up.
-   The title is lifted off while the tip shows, so the two never stack,
-   and put back after unless the page gave the button a new one meanwhile.
+   The title is lifted off for as long as the pointer or the focus is on
+   the button, a new one the page gives it meanwhile too, so the browser's
+   own never stacks on this one; it is put back when they leave.
    Any other element can ask for one with data-quick-tip="…". */
 (function () {
   var tip = null, timer = null, cur = null, warmUntil = 0;
+  var held = null;        // the button whose title is lifted off
+
+  function lift() {
+    if (!held || !held.title) return;
+    held.dataset.tipText = held.title;
+    held.title = '';      /* empty, not gone: then a parent's title is not shown either */
+    if (cur === held) tip.textContent = textOf(held);
+  }
+  var retitled = new MutationObserver(lift);
+  function hold(b) {
+    if (b === held) return;
+    release();
+    held = b;
+    lift();
+    retitled.observe(b, { attributes: true, attributeFilter: ['title'] });
+  }
+  function release() {
+    if (!held) return;
+    retitled.disconnect();
+    if (!held.title && held.dataset.tipText) held.title = held.dataset.tipText;
+    delete held.dataset.tipText;
+    held = null;
+  }
+  function textOf(b) { return b.dataset.quickTip || b.dataset.tipText; }
 
   function target(el) {
     var q = el && el.closest ? el.closest('[data-quick-tip]') : null;
@@ -330,15 +355,15 @@ function highlightInto(el, text, q) {
 
   function show(b) {
     if (cur && cur !== b) hide();
+    hold(b);
     cur = b;
-    if (b.title && !b.dataset.quickTip) { b.dataset.tipText = b.title; b.removeAttribute('title'); }
     if (!tip) {
       tip = document.createElement('div');
       tip.className = 'quick-tip';
       tip.setAttribute('role', 'tooltip');
       document.body.appendChild(tip);
     }
-    tip.textContent = b.dataset.quickTip || b.dataset.tipText;
+    tip.textContent = textOf(b);
     tip.hidden = false;
     var r = b.getBoundingClientRect(), t = tip.getBoundingClientRect();
     var left = Math.max(6, Math.min(r.left + r.width / 2 - t.width / 2, window.innerWidth - t.width - 6));
@@ -351,8 +376,6 @@ function highlightInto(el, text, q) {
   function hide() {
     clearTimeout(timer);
     if (cur) {
-      if (!cur.title && cur.dataset.tipText) cur.title = cur.dataset.tipText;
-      delete cur.dataset.tipText;
       warmUntil = Date.now() + 400;
       cur = null;
     }
@@ -362,8 +385,9 @@ function highlightInto(el, text, q) {
   document.addEventListener('pointerover', function (e) {
     if (e.pointerType !== 'mouse') return;
     var b = target(e.target);
-    if (b === cur) return;
-    if (!b) { if (cur) hide(); return; }
+    if (b && b === cur) return;
+    if (!b) { hide(); release(); return; }
+    hold(b);
     clearTimeout(timer);
     if (Date.now() < warmUntil || cur) show(b);
     else timer = setTimeout(function () { show(b); }, 300);
@@ -372,7 +396,10 @@ function highlightInto(el, text, q) {
     var b = target(e.target);
     if (b && b.matches(':focus-visible')) show(b);
   });
-  document.addEventListener('focusout', function () { if (cur) hide(); });
+  document.addEventListener('focusout', function () {
+    if (cur) hide();
+    if (held && !held.matches(':hover')) release();
+  });
   document.addEventListener('pointerdown', hide, true);
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
   window.addEventListener('scroll', hide, true);
@@ -908,6 +935,12 @@ document.addEventListener('keydown', function (e) {
 /* ==========================================================================
    Editor — gutter, syntax overlay, scroll sync
    ========================================================================== */
+function countLines(text, end) {
+  var n = 1;
+  for (var at = text.indexOf('\n'); at !== -1 && at < end; at = text.indexOf('\n', at + 1)) n++;
+  return n;
+}
+
 function Editor(opts) {
   var input = $('input');
   var highlight = $('highlight');
@@ -923,6 +956,7 @@ function Editor(opts) {
   this._errTitle = '';
   this._lineCount = 0;
   this._curLine = 1;
+  this._drawn = null;     // the line numbers there are elements for
 
   /* Repaint the syntax layer and the line numbers. Skipped above a size
      ceiling, where re-highlighting on every keystroke costs more than it
@@ -949,25 +983,19 @@ function Editor(opts) {
     if (self.onPaint) self.onPaint();
   };
 
+  /* Only the numbers in view, and some either side, are elements: one for
+     every line made a long document take many seconds to draw. */
   this.paintGutter = function (count) {
-    if (count === self._lineCount && self._paintedErr === self._errLine &&
-        self._paintedCur === self._curLine && self._paintedMarks === self._marks) return;
-    /* only the caret's line moved: two numbers change, not every one, which
-       on a long document rebuilt thousands of them per step */
-    if (count === self._lineCount && self._paintedErr === self._errLine &&
-        self._paintedMarks === self._marks && gutter.children.length === count) {
-      var was = gutter.children[self._paintedCur - 1], now = gutter.children[self._curLine - 1];
-      if (was) was.classList.remove('cur');
-      if (now && !now.classList.contains('err')) now.classList.add('cur');
-      self._paintedCur = self._curLine;
-      return;
-    }
     self._lineCount = count;
-    self._paintedErr = self._errLine;
-    self._paintedCur = self._curLine;
-    self._paintedMarks = self._marks;
+    /* the height a line really has: the browser rounds it, and over
+       thousands of lines the rounding would add up. A text that does not
+       fill the editor starts at the first line whatever this says. */
+    var lh = (input.scrollHeight - 2 * parseFloat(getComputedStyle(input).paddingTop)) / Math.max(1, count);
+    var first = Math.max(0, Math.floor(input.scrollTop / lh) - 30);
+    var last = Math.min(count, first + Math.ceil(input.clientHeight / lh) + 60);
     var out = '';
-    for (var i = 1; i <= count; i++) {
+    for (var n = first + 1; n <= last; n++) {
+      var i = self._line0 + n;
       var cls = 'ln', mark = self._marks[i];
       /* the message rides on the line number, where a pointer finds it as
          it would in any code editor */
@@ -978,7 +1006,12 @@ function Editor(opts) {
       out += '<span class="' + cls + '"' + (title ? ' data-tip="' + esc(title) + '"' : '') + '>' + i + '</span>';
     }
     gutter.innerHTML = out;
+    self._drawn = { first: first, last: last, lh: lh, height: input.scrollHeight };
+    placeGutter();
   };
+  function placeGutter() {
+    gutter.style.transform = 'translateY(' + (self._drawn.first * self._drawn.lh - input.scrollTop) + 'px)';
+  }
 
   /* several lines at once, for a tool whose findings are not one error */
   this.setMarks = function (marks) {
@@ -1023,19 +1056,23 @@ function Editor(opts) {
   this.setErrorLine = function (line, title) {
     self._errLine = line;
     self._errTitle = title || '';
-    self._paintedErr = undefined;
     self.paintGutter(self._lineCount);
   };
 
   this.syncScroll = function () {
     highlight.scrollTop = findLayer.scrollTop = input.scrollTop;
     highlight.scrollLeft = findLayer.scrollLeft = input.scrollLeft;
-    gutter.style.transform = 'translateY(' + (-input.scrollTop) + 'px)';
+    var d = self._drawn, top = input.scrollTop;
+    if (d && d.height === input.scrollHeight && (!d.first || d.first * d.lh <= top) &&
+        (d.last >= self._lineCount || d.last * d.lh >= top + input.clientHeight)) placeGutter();
+    else self.paintGutter(self._lineCount);
   };
+  /* a taller editor shows more lines */
+  new ResizeObserver(this.syncScroll).observe(input);
 
   this.trackCaret = function () {
     var upto = input.value.slice(0, input.selectionStart);
-    var line = upto.split('\n').length;
+    var line = self._line0 + upto.split('\n').length;
     if (self.onCaret) self.onCaret(line, upto.length - upto.lastIndexOf('\n'));
     if (line !== self._curLine) {
       self._curLine = line;
@@ -1043,15 +1080,46 @@ function Editor(opts) {
     }
   };
 
+  /* A text past opts.bigText characters is not put in the editor whole: the
+     browser lays out all of a textarea at once, and 20 MB froze the page for
+     minutes. The editor shows a part of it, read-only; the whole is kept
+     here, and is what getValue gives everyone else. */
+  var PART = 250000;
+  this._full = null;      // the whole text, while the editor shows a part
+  this._from = 0;         // where that part starts in it
+  this._line0 = 0;        // the lines before it
+
+  function showPart(pos) {
+    var text = self._full;
+    var from = Math.max(0, Math.min(pos - PART / 2, text.length - PART));
+    var nl = text.indexOf('\n', from);
+    if (from && nl !== -1 && nl < pos) from = nl + 1;
+    var to = Math.min(text.length, from + PART);
+    nl = text.lastIndexOf('\n', to);
+    if (to < text.length && nl > pos) to = nl;
+    self._from = from;
+    self._line0 = countLines(text, from) - 1;
+    input.value = text.slice(from, to);
+  }
+
   this.setValue = function (text) {
-    input.value = text;
+    var big = opts.bigText && text.length > opts.bigText;
+    /* line ends as a textarea keeps them */
+    self._full = big ? text.replace(/\r\n?/g, '\n') : null;
+    self._from = self._line0 = 0;
+    input.readOnly = !!big;
+    if (big) showPart(0); else input.value = text;
     self.paint();
     if (self.onChange) self.onChange();
   };
 
-  this.getValue = function () { return input.value; };
+  this.getValue = function () { return self._full === null ? input.value : self._full; };
 
   this.jumpTo = function (pos) {
+    if (self._full !== null) {
+      if (pos < self._from || pos >= self._from + input.value.length) { showPart(pos); self.paint(); }
+      pos -= self._from;
+    }
     input.focus();
     input.setSelectionRange(pos, Math.min(pos + 1, input.value.length));
     var lines = input.value.slice(0, pos).split('\n').length;
@@ -1073,7 +1141,7 @@ function Editor(opts) {
 
   /* Tab inserts two spaces; Shift+Tab outdents. */
   input.addEventListener('keydown', function (e) {
-    if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key !== 'Tab' || input.readOnly || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
     var start = input.selectionStart, end = input.selectionEnd;
     if (e.shiftKey) {
@@ -1188,6 +1256,9 @@ function Tree(opts) {
     if (q && !lastQuery) openBefore = self.hasData ? chainsOpen() : null;
     var held = cleared ? placeHeld() : null;
     lastQuery = q;
+    hits = []; order = []; hitIdx = -1; drawnTo = 0;
+    if (drawMore) { drawMore.disconnect(); drawMore = null; }
+    stepNav.hidden = true;
 
     el.innerHTML = '';
     el.classList.remove('stale');
@@ -1199,8 +1270,8 @@ function Tree(opts) {
       matchCount.textContent = '';
       return;
     }
-    hits = []; hitIdx = -1;
-    stepNav.hidden = true;
+    if (q) findMatches(q);
+    stepNav.hidden = !hits.length;
     if (q && !stepMode) { renderFiltered(q); return; }
     matchCount.textContent = '';
     var node = makeNode(adapter.rootEntry(root), q, []);
@@ -1211,8 +1282,6 @@ function Tree(opts) {
     else { autoExpand(node, autoDepth); if (cleared) comeBack(null, held); }
     if (cleared) openBefore = null;
     if (q) {
-      collectHits(q);
-      stepNav.hidden = !hits.length;
       if (hits.length) gotoHit(0);
       else matchCount.textContent = 'no matches';
     }
@@ -1489,69 +1558,97 @@ function Tree(opts) {
     }
   }
 
+  /* Every match and, for the filtered tree, the branches on the way to it,
+     in the order they read: `order` holds {entry, chain, parent, kids}, and
+     hits the ones that match. Data alone; nothing is drawn here. */
+  var HIT_CAP = 10000;
+  var hits = [], order = [], hitIdx = -1, hitsClipped = false;
+  function findMatches(q) {
+    var path = [], entries = [], way = [];    // way: the item of each entry above, or null while none is needed
+    hitsClipped = false;
+    (function walk(entry) {
+      var depth = path.length;
+      way[depth] = null;
+      way.length = depth + 1;
+      entries[depth] = entry;
+      if (adapter.matches(entry, q)) {
+        if (hits.length >= HIT_CAP) { hitsClipped = true; return; }
+        for (var d = 0; d <= depth; d++) {
+          if (way[d]) continue;
+          way[d] = { entry: entries[d], chain: path.slice(0, d), parent: d ? way[d - 1] : null, kids: false, node: null };
+          if (d) way[d - 1].kids = true;
+          order.push(way[d]);
+        }
+        hits.push(way[depth]);
+      }
+      var kids = adapter.children(entry);
+      for (var i = 0; i < kids.length && !hitsClipped; i++) {
+        path.push(i);
+        walk(kids[i]);
+        path.pop();
+      }
+    })(adapter.rootEntry(root));
+  }
+
+  /* The filtered tree is drawn a screen or so at a time, the rest as the
+     end of it comes near: a common word matches thousands of rows, and
+     drawing them all at once was most of what a search took. */
+  var DRAW = 200;
+  var drawnTo = 0, drawMore = null;
+  function drawUpTo(n) {
+    var q = self.query();
+    for (; drawnTo < Math.min(n, order.length); drawnTo++) {
+      var it = order[drawnTo];
+      it.node = makeNode(it.entry, q, it.chain);
+      if (it.kids) {
+        it.node.appendChild(document.createElement('div')).className = 'children';
+        it.node.dataset.loaded = '1';
+        it.node.classList.add('open');
+      }
+      if (it.parent) it.parent.node.lastChild.appendChild(it.node);
+      else el.insertBefore(it.node, el.firstChild);
+    }
+    if (drawnTo < order.length || !drawMore) return;
+    drawMore.disconnect();
+    drawMore = null;
+    if (!hitsClipped) return;
+    var n2 = document.createElement('div');
+    n2.className = 'notice';
+    n2.textContent = 'Stopped at ' + fmtNum(HIT_CAP) + ' matches — narrow the search.';
+    el.appendChild(n2);
+  }
+
   function renderFiltered(q) {
-    var matches = 0, rendered = 0, clipped = false;
-
-    function build(entry, chain) {
-      if (rendered > ROW_BUDGET) { clipped = true; return null; }
-      var selfMatch = adapter.matches(entry, q);
-      var kids = [];
-      var children = adapter.children(entry);
-      for (var i = 0; i < children.length; i++) {
-        var c = build(children[i], chain.concat([i]));
-        if (c) kids.push(c);
-      }
-      if (!selfMatch && kids.length === 0) return null;
-      if (selfMatch) matches++;
-      rendered++;
-      var node = makeNode(entry, q, chain);
-      if (kids.length) {
-        var box = document.createElement('div');
-        box.className = 'children';
-        for (var j = 0; j < kids.length; j++) box.appendChild(kids[j]);
-        node.appendChild(box);
-        node.dataset.loaded = '1';
-        node.classList.add('open');
-      }
-      return node;
+    if (!hits.length) {
+      el.innerHTML = '<div class="empty">No matches for “' + esc(q) + '”.</div>';
+      matchCount.textContent = 'no matches';
+      return;
     }
-
-    var node = build(adapter.rootEntry(root), []);
-    if (node) el.appendChild(node);
-    else el.innerHTML = '<div class="empty">No matches for “' + esc(q) + '”.</div>';
-    matchCount.textContent = matches
-      ? matches + (clipped ? '+' : '') + ' match' + (matches === 1 ? '' : 'es')
-      : 'no matches';
-    if (clipped) {
-      var n = document.createElement('div');
-      n.className = 'notice';
-      n.textContent = 'Stopped at ' + fmtNum(ROW_BUDGET) + ' rows — narrow the search.';
-      el.appendChild(n);
-    }
+    matchCount.textContent = fmtNum(hits.length) + (hitsClipped ? '+' : '') + ' match' + (hits.length === 1 ? '' : 'es');
+    var end = document.createElement('div');
+    end.className = 'tree-end';
+    el.appendChild(end);
+    drawMore = new IntersectionObserver(function (seen) {
+      if (!seen[seen.length - 1].isIntersecting || !end.isConnected) return;
+      drawUpTo(drawnTo + DRAW);
+      /* told again if the end is still near */
+      if (drawMore) { drawMore.unobserve(end); drawMore.observe(end); }
+    }, { root: el, rootMargin: '0px 0px 800px 0px' });
+    drawUpTo(DRAW);
+    if (drawMore) drawMore.observe(end);
   }
 
   /* ---------- stepping through matches in the full tree ----------
      The other way to search: nothing is hidden, and each match is opened
      and scrolled to in turn — for when the surroundings matter as much as
      the match. Matches are held as child-index chains, so reaching one
-     only renders the branches on the way to it. */
+     only renders the branches on the way to it. The same buttons step
+     through the filtered tree. */
   var MODE_KEY = 'lintuz-search-mode';
-  var HIT_CAP = 10000;
   var stepMode = false;
   try { stepMode = localStorage.getItem(MODE_KEY) === 'step'; } catch (e) {}
-  var hits = [], hitIdx = -1, hitsClipped = false;
   var stepNav = $('stepNav');
   var btnMode = $('btnSearchMode');
-
-  function collectHits(q) {
-    hitsClipped = false;
-    (function walk(entry, chain) {
-      if (hits.length >= HIT_CAP) { hitsClipped = true; return; }
-      if (adapter.matches(entry, q)) hits.push(chain);
-      var kids = adapter.children(entry);
-      for (var i = 0; i < kids.length; i++) walk(kids[i], chain.concat([i]));
-    })(adapter.rootEntry(root), []);
-  }
 
   /* open every branch on the way to a node and return its row */
   function reveal(chain) {
@@ -1568,18 +1665,27 @@ function Tree(opts) {
     return node ? node.querySelector(':scope > .row') : null;
   }
 
+  /* the same in the filtered tree, where a row is drawn once it is reached */
+  function revealDrawn(it) {
+    if (!it.node) drawUpTo(order.indexOf(it) + DRAW);
+    for (var p = it.parent; p; p = p.parent) toggle(p.node, true);
+    return it.node.querySelector(':scope > .row');
+  }
+
+  function stepHit(dir) { gotoHit(hitIdx < 0 && dir < 0 ? -1 : hitIdx + dir); }
+
   function gotoHit(i) {
     if (!hits.length) return;
     hitIdx = (i + hits.length) % hits.length;
     var prev = el.querySelector('.row.current-hit');
     if (prev) prev.classList.remove('current-hit');
-    var row = reveal(hits[hitIdx]);
+    var row = stepMode ? reveal(hits[hitIdx].chain) : revealDrawn(hits[hitIdx]);
     if (row) {
       row.classList.add('current-hit');
       selectRow(row);
       row.scrollIntoView({ block: 'center', inline: 'nearest' });
     }
-    matchCount.textContent = (hitIdx + 1) + ' / ' + fmtNum(hits.length) + (hitsClipped ? '+' : '');
+    matchCount.textContent = fmtNum(hitIdx + 1) + ' / ' + fmtNum(hits.length) + (hitsClipped ? '+' : '');
   }
 
   function setMode(step) {
@@ -1602,18 +1708,18 @@ function Tree(opts) {
     setMode(!stepMode);
     if (self.query()) self.render();
   });
-  $('btnPrevHit').addEventListener('click', function () { gotoHit(hitIdx - 1); });
-  $('btnNextHit').addEventListener('click', function () { gotoHit(hitIdx + 1); });
+  $('btnPrevHit').addEventListener('click', function () { stepHit(-1); });
+  $('btnNextHit').addEventListener('click', function () { stepHit(1); });
 
   /* F3 and Shift+F3 step from anywhere; Ctrl+G stays as an old alias */
   document.addEventListener('keydown', function (e) {
-    if (!stepMode || !hits.length) return;
+    if (!hits.length) return;
     if (keyMatches(e, 'f3') || keyMatches(e, 'mod+g')) {
       e.preventDefault();
-      gotoHit(hitIdx + 1);
+      stepHit(1);
     } else if (keyMatches(e, 'shift+f3') || keyMatches(e, 'mod+shift+g')) {
       e.preventDefault();
-      gotoHit(hitIdx - 1);
+      stepHit(-1);
     }
   });
 
@@ -1623,7 +1729,7 @@ function Tree(opts) {
     self.render();
     var key = chain.join('/');
     for (var i = 0; i < hits.length; i++) {
-      if (hits[i].join('/') === key) { gotoHit(i); return; }
+      if (hits[i].chain.join('/') === key) { gotoHit(i); return; }
     }
     /* an ancestor kept only for its matching children */
     var row = reveal(chain);
@@ -1801,7 +1907,7 @@ function Tree(opts) {
     });
     /* Enter steps to the next match — and settles a query still being typed */
     searchBox.addEventListener('keydown', function (e) {
-      if (e.key !== 'Enter' || !stepMode) return;
+      if (e.key !== 'Enter') return;
       e.preventDefault();
       if (searchTimer !== null) {
         clearTimeout(searchTimer);
@@ -1809,7 +1915,7 @@ function Tree(opts) {
         self.render();
         return;
       }
-      gotoHit(hitIdx + (e.shiftKey ? -1 : 1));
+      stepHit(e.shiftKey ? -1 : 1);
     });
   }
 }
@@ -1844,7 +1950,7 @@ function init(config) {
   if (promptActions) promptActions.insertAdjacentHTML('afterend', SHORTCUTS_HINT);
 
   /* the document's text follows the reader's text size */
-  textZoom();
+  textZoom(function () { if (editor) editor.syncScroll(); });
 
   /* icons into the treebar buttons, and each one's key in its tooltip */
   $('btnWrap').innerHTML = svg(ICONS.wrap);
@@ -1882,6 +1988,7 @@ function init(config) {
 
   var editor = new Editor({
     highlighter: config.highlighter,
+    bigText: config.bigText,
     onChange: function () { syncEmpty(); syncDocument(); schedule(); }
   });
 
@@ -1890,6 +1997,52 @@ function init(config) {
      dropped or handed over; otherwise "Pasted JSON". Editing keeps the name;
      emptying the editor closes it. A tool with config.tabs keeps several,
      each a tab after Open; the rest hold one, shown as the chip. */
+  /* Work on a large text holds the page for a moment. What is being done
+     shows first, and the work starts once that is on the screen; a small
+     text is done at once. */
+  var BUSY_FROM = 1e6;
+  var busyBox = null, busyCount = 0;
+  function busy(on, label) {
+    busyCount += on ? 1 : -1;
+    if (!busyBox) {
+      busyBox = document.createElement('div');
+      busyBox.id = 'busy';
+      busyBox.setAttribute('role', 'status');
+      busyBox.innerHTML = '<span class="busy-card"><span class="busy-spin" aria-hidden="true"></span><span></span></span>';
+      body.appendChild(busyBox);
+    }
+    if (on) busyBox.firstChild.lastChild.textContent = label;
+    busyBox.classList.toggle('show', busyCount > 0);
+  }
+  function whenBusy(size, label, fn) {
+    if (size < BUSY_FROM) { fn(); return; }
+    busy(true, label);
+    var go = function () { try { fn(); } finally { busy(false); } };
+    /* a page out of sight draws no frames */
+    if (document.hidden) setTimeout(go, 0);
+    else requestAnimationFrame(function () { setTimeout(go, 0); });
+  }
+  /* the tree at once, not after the pause that typing waits for: until then
+     its pane would still ask for a document */
+  function runNow() { clearTimeout(parseTimer); run(); }
+
+  /* the toolbar's own work, whatever tool wired it */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('#btnFormat, #btnMinify, #btnCompare, .tool-actions .menu-item');
+    if (!b || b._go) return;
+    var size = Math.max.apply(null, [editor.getValue().length].concat(docs.map(function (d) { return d.text.length; })));
+    if (size < BUSY_FROM) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    whenBusy(size, 'Working on it…', function () {
+      b._go = true;
+      try { b.click(); } finally { b._go = false; }
+      if (editor.getValue().length >= BUSY_FROM) flush();
+    });
+  }, true);
+  /* a change of the text waiting to be read is read now */
+  function flush() { if (parseTimer) runNow(); }
+
   var docs = [], cur = null, docIds = 0, nextName = null, drawn = '';
   /* `take(name, text)` lets Compare claim a file that arrives while it is
      open; `changed(shown)` tells it the tabs changed, or one was picked */
@@ -2075,8 +2228,9 @@ function init(config) {
         if (e.target.closest('.doc-new')) { newTab(); return; }
         if (e.target.closest('.doc-extra')) { docsApi.extraPick(!!e.target.closest('.doc-close')); return; }
         if (!chip || e.target.closest('.doc-rename')) return;
-        if (e.target.closest('.doc-close')) closeDoc(+chip.dataset.doc);
-        else showDoc(+chip.dataset.doc);
+        if (e.target.closest('.doc-close')) { closeDoc(+chip.dataset.doc); return; }
+        var id = +chip.dataset.doc, d = docById(id);
+        whenBusy(d === cur ? 0 : d.text.length, 'Opening ' + d.name + '…', function () { showDoc(id); });
       });
       bar.addEventListener('dblclick', function (e) {
         var pick = e.target.closest('[data-doc] .doc-pick');
@@ -2148,6 +2302,7 @@ function init(config) {
   }
 
   function run() {
+    parseTimer = 0;
     var text = editor.getValue();
     if (!text.trim()) {
       if (!config.ownsPane) tree.setData(null, false);
@@ -2201,6 +2356,22 @@ function init(config) {
     var pasted = (e.clipboardData && e.clipboardData.getData('text')) || '';
     var inp = editor.input;
     var after = inp.value.length - (inp.selectionEnd - inp.selectionStart) + pasted.length;
+    if (inp.readOnly) {
+      showToast('This text is too large to edit here. Paste another document in a new tab');
+      return;
+    }
+    /* too large for the editor: it never goes through the textarea */
+    if (config.bigText && after > config.bigText) {
+      e.preventDefault();
+      var whole = inp.value.slice(0, inp.selectionStart) + pasted + inp.value.slice(inp.selectionEnd), out = null;
+      whenBusy(after, 'Reading the text…', function () {
+        try { out = pasted.length === after && config.formatPaste && config.formatPaste(whole); } catch (err) {}
+        tree.arrive();
+        editor.setValue(out || whole);
+        runNow();
+      });
+      return;
+    }
     if (!pasted.length || pasted.length < after * 0.5) return;
     tree.arrive();
     formatNext = !!config.formatPaste;
@@ -2310,32 +2481,41 @@ function init(config) {
     /* a tool that can show a file too large for the editor another way
        says from what size (init's largeFile: {bytes, open}); the editor is
        emptied and the file goes to it whole, never read as text here */
-    var large = config.largeFile;
-    if (large && file.size > large.bytes) {
+    var other = config.largeFile;
+    if (other && file.size > other.bytes) {
       $('search').value = '';
       editor.setValue('');
-      large.open(file);
+      other.open(file);
       return;
     }
     if (file.size > 50 * 1048576) {
       showToast('That file is over 50 MB — too large to open here');
       return;
     }
+    var large = file.size >= BUSY_FROM, label = 'Opening ' + file.name + '…';
+    if (large) busy(true, label);
     var opened = function (text) {
-      if (!docsApi.take || !docsApi.take(file.name, String(text))) openDoc(file.name, String(text));
-      showToast('Opened ' + file.name + ' (' + fmtBytes(file.size) + ')');
+      whenBusy(file.size, label, function () {
+        if (!docsApi.take || !docsApi.take(file.name, String(text))) {
+          openDoc(file.name, String(text));
+          if (large) runNow();
+        }
+        showToast('Opened ' + file.name + ' (' + fmtBytes(file.size) + ')');
+      });
+      if (large) busy(false);
     };
     /* a tool whose files can be binary (a DER certificate) turns them into
        the text it edits itself */
     if (config.fileToText) {
       config.fileToText(file).then(opened, function (err) {
+        if (large) busy(false);
         showToast((err && err.message) || 'Could not read that file');
       });
       return;
     }
     var reader = new FileReader();
     reader.onload = function () { opened(reader.result); };
-    reader.onerror = function () { showToast('Could not read that file'); };
+    reader.onerror = function () { if (large) busy(false); showToast('Could not read that file'); };
     reader.readAsText(file);
   }
 
@@ -2417,10 +2597,21 @@ function init(config) {
   $('btnFindPrev').innerHTML = svg(ICONS.up);
   $('btnFindNext').innerHTML = svg(ICONS.down);
 
+  /* a large text: which lines are shown, and why it cannot be edited */
+  function drawPart() {
+    var note = $('partNote'), full = editor._full;
+    note.hidden = full === null;
+    if (full === null) return;
+    if (note._of !== full) { note._of = full; note._lines = countLines(full, full.length); }
+    note.textContent = (note._lines === 1 ? 'Showing part of the text' :
+      'Showing lines ' + fmtNum(editor._line0 + 1) + '–' + fmtNum(editor._line0 + editor._lineCount) + ' of ' + fmtNum(note._lines)) +
+      '. Too large to edit here; the tree has all of it.';
+  }
+
   /* keepPlace: the text changed under the same query, so the match stepped
      to stays and nothing scrolls */
   function runFind(keepPlace) {
-    var q = findInput.value, text = editor.getValue();
+    var q = findInput.value, text = editor.input.value;   // of a large text, the part shown
     found = [];
     findLen = q.length;
     if (!q) {
@@ -2493,7 +2684,7 @@ function init(config) {
   });
   $('btnFindPrev').addEventListener('click', function () { stepFind(-1); });
   $('btnFindNext').addEventListener('click', function () { stepFind(1); });
-  editor.onPaint = function () { if (findInput.value) findSoon(true); };
+  editor.onPaint = function () { if (findInput.value) findSoon(true); drawPart(); };
   editor.onCaret = function (line, col) { $('caretPos').textContent = 'Ln ' + fmtNum(line) + ', Col ' + col; };
   divider.addEventListener('dblclick', function () { fold(true); });
 
@@ -2989,6 +3180,7 @@ global.LintApp = {
   closeMenus: closeAllMenus,
   isMac: IS_MAC,
   textZoom: textZoom,
+  BIG_TEXT: 3e6,
   shortcuts: shortcuts,
   showShortcuts: showShortcuts,
   shortcutsHint: SHORTCUTS_HINT,

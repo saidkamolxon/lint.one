@@ -510,6 +510,15 @@ body.editor-folded:not(.is-empty) #editorRail {
 .hl-doc   { color: var(--t-cont); font-weight: 600; }
 .hl-err   { text-decoration: underline wavy var(--bad); text-underline-offset: 3px; }
 
+/* a text too large to edit: which part of it is shown */
+#partNote {
+  flex: none; margin: 0; padding: var(--s1) var(--s3);
+  background: var(--raised); color: var(--muted);
+  border-top: var(--hairline) solid var(--line);
+  font-size: var(--fs-small); line-height: 1.5;
+}
+#partNote[hidden] { display: none; }
+
 /* Error bar — uses --bad, never the brand hue */
 #errorBar {
   display: none; align-items: baseline; gap: var(--s2);
@@ -793,6 +802,33 @@ mark {
 /* ==========================================================================
    Toast
    ========================================================================== */
+/* where the filtered tree is drawn on from */
+.tree-end { height: 1px; }
+
+/* work on a large text: named before the page is held by it. The ring turns
+   by transform alone, so it keeps turning while the page is busy. */
+#busy {
+  position: fixed; inset: 0; z-index: 90;
+  display: none; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+}
+#busy.show { display: flex; }
+.busy-card {
+  display: flex; align-items: center; gap: var(--s3);
+  max-width: min(60ch, 90vw); padding: var(--s3) var(--s4);
+  background: var(--raised); color: var(--ink);
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--radius); box-shadow: var(--shadow);
+  font-size: var(--fs-mid); overflow-wrap: anywhere;
+}
+.busy-spin {
+  flex: none; width: 18px; height: 18px; border-radius: 50%;
+  border: 2px solid var(--line-strong); border-top-color: var(--gutter-cur);
+  animation: busy-turn 0.8s linear infinite; will-change: transform;
+}
+@keyframes busy-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .busy-spin { animation: none; } }
+
 #toast {
   position: fixed; left: 50%; bottom: 46px;
   transform: translateX(-50%) translateY(6px);

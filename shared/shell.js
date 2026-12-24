@@ -98,6 +98,7 @@ document.getElementById('app').innerHTML =
         '</div>' +
       '</div>' +
     '</div>' +
+    '<p id="partNote" role="status" hidden></p>' +
     '<button id="errorBar" type="button" title="Jump to the problem">' +
       '<span class="emsg" id="errorMsg"></span>' +
       '<span class="loc" id="errorLoc"></span>' +
