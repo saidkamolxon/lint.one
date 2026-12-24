@@ -115,20 +115,20 @@
   --line-strong: #CBD0D9;
   --ink: #1A1D23;
   --muted: #5F6672;
-  --faint: #969CA8;
+  --faint: #686F7C;
 
   --ok: #17794B;
   --bad: #C42B1C;
-  --warn: #A96500;
+  --warn: #965900;
 
   --t-key: #2A4FB8;
-  --t-str: #17794B;
+  --t-str: #136940;
   --t-num: #7A3DB8;
   --t-bool: #A8480B;
-  --t-null: #7C838F;
+  --t-null: #686F7C;
   --t-cont: #0E6E78;
   --t-date: #A96500;
-  --t-punct: #8B919C;
+  --t-punct: #686F7C;
 
   --row-hover: #F0F2F6;
   --row-active: color-mix(in srgb, var(--hue) 13%, transparent);
@@ -152,7 +152,7 @@
   --line-strong: #3C4250;
   --ink: #E6E9F0;
   --muted: #98A0AE;
-  --faint: #656C7A;
+  --faint: #868D9B;
 
   --ok: #56C88C;
   --bad: #F2796B;
@@ -162,10 +162,10 @@
   --t-str: #8FCB9B;
   --t-num: #C3A2F5;
   --t-bool: #EFA063;
-  --t-null: #79808D;
+  --t-null: #868D9B;
   --t-cont: #5FC7D4;
   --t-date: #E0A33E;
-  --t-punct: #6E7684;
+  --t-punct: #868D9B;
 
   --row-hover: #222630;
   --row-active: color-mix(in srgb, var(--hue) 26%, transparent);
@@ -189,7 +189,7 @@
     --line-strong: #3C4250;
     --ink: #E6E9F0;
     --muted: #98A0AE;
-    --faint: #656C7A;
+    --faint: #868D9B;
 
     --ok: #56C88C;
     --bad: #F2796B;
@@ -199,10 +199,10 @@
     --t-str: #8FCB9B;
     --t-num: #C3A2F5;
     --t-bool: #EFA063;
-    --t-null: #79808D;
+    --t-null: #868D9B;
     --t-cont: #5FC7D4;
     --t-date: #E0A33E;
-    --t-punct: #6E7684;
+    --t-punct: #868D9B;
 
     --row-hover: #222630;
     --row-active: color-mix(in srgb, var(--hue) 26%, transparent);

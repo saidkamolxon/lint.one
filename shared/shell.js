@@ -26,7 +26,8 @@ var actions = (c.actions || []).map(function (a) {
     (hide ? ' data-hide="' + hide + '"' : '') +
     (a.key ? ' data-key="' + a.key + '"' : '') +
     ' title="' + a.title + '">' +
-    a.label + '</button>';
+    /* phone: a shorter name where the full one would push the menu to a second row */
+    (a.phone ? '<span class="hide-sm">' + a.label + '</span><span class="only-sm">' + a.phone + '</span>' : a.label) + '</button>';
 }).join('');
 
 document.getElementById('app').innerHTML =

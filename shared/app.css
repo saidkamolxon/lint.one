@@ -177,7 +177,7 @@ button.primary {
 button.primary:hover { background: color-mix(in srgb, var(--hue) 86%, var(--ink)); }
 button.primary:active { background: color-mix(in srgb, var(--hue) 76%, var(--ink)); }
 button[aria-pressed="true"] {
-  background: var(--hue-wash); color: var(--hue);
+  background: var(--hue-wash); color: var(--gutter-cur);
   border-color: color-mix(in srgb, var(--hue) 40%, transparent);
   font-weight: 600;
 }
@@ -216,7 +216,7 @@ button[aria-pressed="true"] {
   border: var(--hairline) solid var(--line);
   border-radius: var(--radius);
 }
-.seg button { padding: 3px 10px; font-size: var(--fs-small); color: var(--muted); border-radius: var(--radius-sm); }
+.seg button { min-height: 24px; padding: 3px 10px; font-size: var(--fs-small); color: var(--muted); border-radius: var(--radius-sm); }
 .seg button:hover { color: var(--ink); }
 .seg button[aria-pressed="true"], .seg button[aria-checked="true"] {
   background: var(--raised); color: var(--ink);
@@ -432,7 +432,7 @@ body.editor-folded:not(.is-empty) #editorRail {
 }
 .gutter-tip.err { border-left-color: var(--bad); }
 .gutter .ln.err {
-  color: var(--hue-ink);
+  color: var(--surface);
   background: var(--bad);
   font-weight: 700;
   margin-right: calc(var(--s2) * -1);
@@ -735,7 +735,7 @@ mark {
 
 .more-btn, .trunc-btn {
   font-family: var(--ui); font-size: calc(var(--fs-small) * var(--code-scale, 1));
-  color: var(--hue); border: none; padding: 1px 6px;
+  color: var(--gutter-cur); border: none; padding: 1px 6px;
   font-weight: 500;
 }
 .more-btn { margin: 2px 0 2px 20px; }
@@ -792,7 +792,7 @@ mark {
 /* rtl only so a long path loses its start, not its end; the marks keep
    its punctuation in reading order — without them "$.a[0]" shows as "a[0].$" */
 #pathBox:not(:empty)::before, #pathBox:not(:empty)::after { content: "\200E"; }
-#pathBox:hover { color: var(--hue); }
+#pathBox:hover { color: var(--gutter-cur); }
 #pathBox:empty { cursor: default; }
 /* the selected row's other copies, after its path */
 .row-copy { display: inline-flex; gap: 2px; flex: none; }
@@ -802,7 +802,7 @@ mark {
   font-size: var(--fs-small); font-weight: 500; color: var(--muted);
   border: var(--hairline) solid var(--line);
 }
-.row-copy button:hover { color: var(--hue); border-color: color-mix(in srgb, var(--hue) 40%, var(--line)); }
+.row-copy button:hover { color: var(--gutter-cur); border-color: color-mix(in srgb, var(--hue) 40%, var(--line)); }
 
 /* ==========================================================================
    Toast
@@ -943,21 +943,23 @@ body.dragover #editorPane::after {
   background: var(--hue-wash);
   pointer-events: none; z-index: 5;
 }
-body.dragover .empty-prompt h2 { color: var(--hue); }
+body.dragover .empty-prompt h2 { color: var(--gutter-cur); }
 
 /* ==========================================================================
    Responsive
    ========================================================================== */
+/* a button's shorter name, for a phone */
+.only-sm { display: none; }
 @media (max-width: 900px) {
   .hide-md { display: none; }
 }
 
 @media (max-width: 720px) {
   .tabs { display: inline-flex; }
-  /* tighter tabs and icon buttons pay for the lint.one mark and the
-     document's ×, so a 375px phone still fits the whole toolbar */
+  /* tighter tabs and icon buttons pay for the lint.one mark, so a 375px
+     phone still fits the whole toolbar */
   .tabs button { padding: 4px 7px; }
-  .toolbar .icon-btn { width: 26px; }
+  .toolbar .icon-btn { width: 26px; flex: none; }
   #divider { display: none; }
   #editorPane { width: 100% !important; }
   /* a phone shows one pane at a time already: the Text tab is the way back */
@@ -966,6 +968,7 @@ body.dragover .empty-prompt h2 { color: var(--hue); }
   body[data-view="tree"] #editorPane { display: none; }
   body[data-view="text"] #treePane { display: none; }
   .hide-sm { display: none; }
+  .only-sm { display: inline; }
   /* a phone has no room for the separator: mark and name sit together */
   .suite-wrap { margin-right: 0; }
   .suite-btn { width: 24px; }
@@ -974,11 +977,14 @@ body.dragover .empty-prompt h2 { color: var(--hue); }
   .doc-name { display: none; }
   .doc-chip { flex: none; margin-left: 0; padding: 0; border: 0; background: transparent; }
   .doc-new { display: none; }
-  /* two or more get a row of their own, with their names */
-  .toolbar:has(.doc-tabs.many) { flex-wrap: wrap; }
-  .doc-tabs.many { order: 9; flex: 0 0 100%; margin: 0; }
-  .doc-tabs.many .doc-name, .doc-tabs.many .doc-new { display: grid; }
-  .doc-tabs.many .doc-pick { height: 32px; }
+  /* open files get a row of their own, with their names; LOG and HAR
+     already use a second row for their filters */
+  .toolbar:has(.doc-tabs), .toolbar:has(> .doc-chip):not(:has(.row-break)) { flex-wrap: wrap; }
+  .toolbar:not(:has(.row-break)) > .doc-chip { order: 9; flex: 0 0 100%; }
+  .toolbar:not(:has(.row-break)) > .doc-chip .doc-name { display: block; }
+  .doc-tabs { order: 9; flex: 0 0 100%; margin: 0; }
+  .doc-tabs .doc-name, .doc-tabs .doc-new { display: grid; }
+  .doc-tabs .doc-pick { height: 32px; }
   :root { --gutter-w: 40px; }
   .toolbar { gap: 2px; padding: var(--s2) 6px; }
 }

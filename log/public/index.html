@@ -97,7 +97,7 @@
   flex: none; width: 16px; text-align: center;
   color: var(--faint); cursor: pointer; user-select: none;
 }
-.fold:hover { color: var(--hue); }
+.fold:hover { color: var(--gutter-cur); }
 .fold.none { visibility: hidden; cursor: default; }
 
 .body { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -185,7 +185,7 @@ mark { background: var(--mark); color: var(--mark-ink); border-radius: 2px; }
 
 /* the event open in the side panel */
 .row.selected { background: color-mix(in srgb, var(--hue) 10%, transparent); }
-.row.selected .ln { color: var(--hue); }
+.row.selected .ln { color: var(--gutter-cur); }
 
 /* ---------- one event, in full ----------
    A long line is unreadable in a row and unwieldy wrapped among its
@@ -240,7 +240,7 @@ mark { background: var(--mark); color: var(--mark-ink); border-radius: 2px; }
   font-weight: 500;
   padding: 2px var(--s2); border-radius: var(--radius);
 }
-.detail-label button:hover { color: var(--hue); background: var(--hue-wash); }
+.detail-label button:hover { color: var(--gutter-cur); background: var(--hue-wash); }
 .detail-json {
   background: var(--sunken);
   border: var(--hairline) solid var(--line);

@@ -163,7 +163,7 @@ body[data-page="dark"] .hl-box { mix-blend-mode: screen; }
 #findCount:empty { display: none; }
 #findCount.none { color: var(--bad); }
 /* a thread of colour while the rest of the document is still being scanned */
-.find-pop.scanning #findCount { color: var(--hue); }
+.find-pop.scanning #findCount { color: var(--gutter-cur); }
 .find-pop.scanning::after {
   content: ""; position: absolute; left: var(--s2); right: var(--s2); bottom: 0; height: 2px;
   background: var(--hue); border-radius: var(--radius);
@@ -286,7 +286,7 @@ body.show-links .lnk {
   color: var(--muted);
 }
 .side-tabs button:hover { color: var(--ink); }
-.side-tabs button[aria-selected="true"] { color: var(--hue); background: var(--hue-wash); font-weight: 600; }
+.side-tabs button[aria-selected="true"] { color: var(--gutter-cur); background: var(--hue-wash); font-weight: 600; }
 
 #side {
   width: 276px; flex: none; overflow: auto;
@@ -317,7 +317,7 @@ body.show-links .lnk {
 .thumb-n { font-size: var(--fs-micro); color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.4; }
 .thumb.here { background: var(--hue-wash); }
 .thumb.here .thumb-img { outline: 2px solid var(--hue); }
-.thumb.here .thumb-n { color: var(--hue); font-weight: 600; }
+.thumb.here .thumb-n { color: var(--gutter-cur); font-weight: 600; }
 body[data-page="dim"] .thumb-img > canvas:not(.pic) { filter: sepia(0.16) brightness(0.8) contrast(1.04); }
 @media (max-width: 620px) {
   .find-pop { left: var(--s2); right: var(--s2); top: var(--s2); }
@@ -345,12 +345,12 @@ body[data-page="dim"] .thumb-img > canvas:not(.pic) { filter: sepia(0.16) bright
   font-size: var(--fs-base); color: var(--ink); line-height: 1.45;
   white-space: normal;
 }
-.bm button:hover { background: var(--row-hover); color: var(--hue); }
+.bm button:hover { background: var(--row-hover); color: var(--gutter-cur); }
 .bm > li > button { font-weight: 550; }
 .bm ul button { color: var(--muted); font-size: var(--fs-small); }
-.bm ul button:hover { color: var(--hue); }
+.bm ul button:hover { color: var(--gutter-cur); }
 .bm button.here {
-  background: var(--hue-wash); color: var(--hue); font-weight: 600;
+  background: var(--hue-wash); color: var(--gutter-cur); font-weight: 600;
 }
 /* searching the contents: entries that do not match, and hold nothing that
    does, step aside; the matched words are marked */
@@ -388,7 +388,7 @@ body[data-page="dim"] .thumb-img > canvas:not(.pic) { filter: sepia(0.16) bright
   color: var(--muted); font-size: var(--fs-small);
 }
 .drawer-tabs button[aria-selected="true"] {
-  background: var(--hue-wash); color: var(--hue); font-weight: 600;
+  background: var(--hue-wash); color: var(--gutter-cur); font-weight: 600;
 }
 .drawer-body { flex: 1; overflow: auto; padding: var(--s3); }
 .drawer-panel { display: none; }

@@ -42,7 +42,7 @@
 .menu-item[disabled]:hover { background: transparent; }
 /* the chosen radio, the ticked checkbox and the current page all read bold */
 .menu-item[aria-checked="true"], .menu-item[aria-current="page"] { font-weight: 600; }
-.menu-item .tick { margin-left: auto; color: var(--hue); opacity: 0; font-size: var(--fs-small); }
+.menu-item .tick { margin-left: auto; color: var(--gutter-cur); opacity: 0; font-size: var(--fs-small); }
 .menu-item[aria-checked="true"] .tick,
 .menu-item[aria-current="page"] .tick { opacity: 1; }
 /* a key hint sits where the tick would, quieter than the label */

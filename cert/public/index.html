@@ -126,7 +126,9 @@
 .chips span { font-family: var(--mono); font-size: var(--fs-small); padding: 0 7px; border-radius: var(--radius-sm); border: var(--hairline) solid var(--line); background: var(--raised); }
 .chips span.hit { border-color: var(--ok); color: var(--ok); font-weight: 600; }
 .actions { display: flex; gap: var(--s1); flex-wrap: wrap; margin: var(--s2) 0 0; }
-.actions button { font-size: var(--fs-small); padding: 3px var(--s2); }
+.actions button { min-height: 24px; font-size: var(--fs-small); padding: 3px var(--s2); }
+/* this green is too light to read as a line number on white */
+body { --gutter-cur: color-mix(in srgb, var(--hue) 40%, var(--ink)); --gutter-ink: 8%; }
 
 /* keys and requests */
 .item { padding: var(--s2) 0; border-bottom: var(--hairline) solid var(--line); font-size: var(--fs-base); line-height: 1.5; }
@@ -158,7 +160,7 @@ window.LINT_CONFIG = {
   placeholder: 'Paste a certificate, a chain, a CSR or a key…',
   searchPlaceholder: 'Check a domain, e.g. api.example.com',
   actions: [
-    { id: 'btnOrder', label: 'Put in order', primary: true, title: 'The certificate first, then each issuer: the order servers send them in' }
+    { id: 'btnOrder', label: 'Put in order', phone: 'Order', primary: true, title: 'The certificate first, then each issuer: the order servers send them in' }
   ],
   convert: [
     { id: 'btnToJson', label: 'JSON', title: 'Every field of every certificate as JSON, to open in the JSON viewer (also copied)' }

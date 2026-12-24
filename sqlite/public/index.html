@@ -72,7 +72,7 @@
   font-size: var(--fs-base); color: var(--ink);
 }
 .rail-item:hover { background: var(--row-hover); }
-.rail-item[aria-current="true"] { background: var(--hue-wash); color: var(--hue); font-weight: 600; }
+.rail-item[aria-current="true"] { background: var(--hue-wash); color: var(--gutter-cur); font-weight: 600; }
 .rail-item .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rail-item .ct {
   flex: none; font-family: var(--mono); font-size: var(--fs-small);
@@ -87,7 +87,7 @@
   display: block; font-family: var(--mono); font-size: calc(var(--code-size, var(--fs-base)) * 0.78);
   font-weight: 400; color: var(--faint);
 }
-.grid-table thead th .key { color: var(--hue); font-weight: 600; }
+.grid-table thead th .key { color: var(--gutter-cur); font-weight: 600; }
 #queryMsg.err { color: var(--bad); font-weight: 500; white-space: normal; }
 .schema-sec { max-width: 980px; margin: 0 0 var(--s5); }
 .schema-sec pre {
@@ -105,8 +105,8 @@
   border-radius: var(--radius-sm); font-family: var(--ui); font-size: var(--fs-micro);
   background: var(--sunken); color: var(--muted); border: var(--hairline) solid var(--line);
 }
-.cols td .flag.pk { background: var(--hue-wash); color: var(--hue); border-color: transparent; font-weight: 600; }
-.sql-kw { color: var(--hue); font-weight: 600; }
+.cols td .flag.pk { background: var(--hue-wash); color: var(--gutter-cur); border-color: transparent; font-weight: 600; }
+.sql-kw { color: var(--gutter-cur); font-weight: 600; }
 .sql-str { color: var(--t-str); }
 .sql-num { color: var(--t-num); }
 .sql-cmt { color: var(--faint); font-style: italic; }
